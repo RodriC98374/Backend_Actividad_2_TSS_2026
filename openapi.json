@@ -3525,6 +3525,13 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 720
+                  },
+                  "survey_type": {
+                    "type": "string",
+                    "enum": [
+                      "titulados",
+                      "empleadores"
+                    ]
                   }
                 },
                 "required": [],

@@ -231,6 +231,23 @@ class SurveyPlatformTest extends TestCase
         $this->getJson('/api/v1/capture/schema')->assertUnauthorized();
     }
 
+    public function test_employer_capture_publishes_and_separates_contact(): void
+    {
+        $dataset = $this->dataset();
+        $inv = $this->postJson("/api/v1/datasets/$dataset/invitations", ['survey_type' => 'empleadores'])->assertCreated()->json('data');
+        $fields = collect(app(Catalog::class)->fields('empleadores'))->keyBy('id');
+        $option = fn (string $id) => $fields[$id]['options'][0]['code'];
+        $this->withHeader('Authorization', 'Bearer '.$inv['token'])->getJson('/api/v1/capture/schema')
+            ->assertOk()->assertJsonPath('data.survey_type', 'empleadores')->assertJsonPath('data.required_fields', ['E01', 'E02', 'E03', 'E04']);
+        $body = ['consent' => true, 'answers' => ['E01' => 'Organización sintética']];
+        $this->postJson('/api/v1/capture/submissions', $body)->assertUnprocessable();
+        $body['answers'] += ['E02' => $option('E02'), 'E03' => $option('E03'), 'E04' => $option('E04'), 'E00' => 'contacto@example.test'];
+        $this->postJson('/api/v1/capture/submissions', $body)->assertCreated();
+        $this->assertDatabaseHas('survey_responses', ['survey_type' => 'empleadores', 'source_kind' => 'direct']);
+        $this->assertDatabaseHas('contact_details', ['email' => 'contacto@example.test']);
+        $this->getJson("/api/v1/datasets/$dataset/analytics/distribution?survey_type=empleadores&field_id=E02")->assertOk()->assertJsonPath('data.denominator', 1);
+    }
+
     public function test_contacts_require_explicit_permission(): void
     {
         $dataset = $this->dataset();
