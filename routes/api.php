@@ -42,6 +42,7 @@ Route::prefix('v1')->group(function () {
         Route::get('import-profiles', [ProfileController::class, 'index']);
         Route::post('import-profiles', [ProfileController::class, 'store']);
         Route::get('import-profiles/{profile}', [ProfileController::class, 'show']);
+        Route::get('datasets/{dataset}/invitations', [CaptureController::class, 'index']);
         Route::post('datasets/{dataset}/invitations', [CaptureController::class, 'invite']);
         Route::delete('invitations/{invitation}', [CaptureController::class, 'revoke']);
         Route::get('imports', [ImportController::class, 'index']);

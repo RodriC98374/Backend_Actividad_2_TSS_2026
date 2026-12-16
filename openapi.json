@@ -3532,6 +3532,11 @@
                       "titulados",
                       "empleadores"
                     ]
+                  },
+                  "max_responses": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 1000
                   }
                 },
                 "required": [],
@@ -3541,6 +3546,124 @@
           }
         },
         "description": "Token retornado una sola vez. Expira en 48 h por defecto; distribuir por canal privado. No crea una cuenta de usuario."
+      },
+      "get": {
+        "summary": "Listar enlaces compartidos",
+        "operationId": "get__datasets_dataset_invitations",
+        "parameters": [
+          {
+            "name": "dataset",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operación completada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Invitation"
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Autenticación requerida o token inválido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permiso insuficiente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso inexistente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de revisión, estado o idempotencia",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Límite de archivo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Entrada inválida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Límite de solicitudes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error interno sin detalles sensibles",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/invitations/{invitation}": {
@@ -3662,7 +3785,11 @@
                       "type": "object",
                       "properties": {
                         "survey_type": {
-                          "type": "string"
+                          "type": "string",
+                          "enum": [
+                            "titulados",
+                            "empleadores"
+                          ]
                         },
                         "dictionary_version": {
                           "type": "string"
@@ -3686,6 +3813,12 @@
                           }
                         },
                         "provisional": {
+                          "type": "boolean"
+                        },
+                        "shared": {
+                          "type": "boolean"
+                        },
+                        "full": {
                           "type": "boolean"
                         }
                       },
@@ -3942,6 +4075,10 @@
                   "answers": {
                     "type": "object",
                     "additionalProperties": {}
+                  },
+                  "submission_key": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 },
                 "required": [
@@ -10141,7 +10278,8 @@
           "survey_type": {
             "type": "string",
             "enum": [
-              "titulados"
+              "titulados",
+              "empleadores"
             ]
           },
           "dictionary_version": {
@@ -10178,6 +10316,19 @@
           },
           "updated_at": {
             "type": "string"
+          },
+          "max_responses": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "responses_count": {
+            "type": "integer"
           }
         }
       },

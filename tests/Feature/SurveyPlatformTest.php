@@ -248,6 +248,25 @@ class SurveyPlatformTest extends TestCase
         $this->getJson("/api/v1/datasets/$dataset/analytics/distribution?survey_type=empleadores&field_id=E02")->assertOk()->assertJsonPath('data.denominator', 1);
     }
 
+    public function test_shared_link_accepts_several_people_up_to_its_limit(): void
+    {
+        $dataset = $this->dataset();
+        $inv = $this->postJson("/api/v1/datasets/$dataset/invitations", ['survey_type' => 'empleadores', 'max_responses' => 2])->assertCreated()->json('data');
+        $fields = collect(app(Catalog::class)->fields('empleadores'))->keyBy('id');
+        $option = fn (string $id) => $fields[$id]['options'][0]['code'];
+        $body = ['consent' => true, 'answers' => ['E01' => 'Organización sintética', 'E02' => $option('E02'), 'E03' => $option('E03'), 'E04' => $option('E04')]];
+        $this->withHeader('Authorization', 'Bearer '.$inv['token']);
+        $this->postJson('/api/v1/capture/submissions', $body)->assertUnprocessable();
+        $first = $body + ['submission_key' => (string) Str::uuid()];
+        $one = $this->postJson('/api/v1/capture/submissions', $first)->assertCreated()->json('data.response_id');
+        $this->postJson('/api/v1/capture/submissions', $first)->assertCreated()->assertJsonPath('data.response_id', $one);
+        $this->postJson('/api/v1/capture/submissions', $body + ['submission_key' => (string) Str::uuid()])->assertCreated();
+        $this->postJson('/api/v1/capture/submissions', $body + ['submission_key' => (string) Str::uuid()])->assertConflict();
+        $this->getJson('/api/v1/capture/schema')->assertOk()->assertJsonPath('data.full', true);
+        $this->assertDatabaseCount('survey_responses', 2);
+        $this->getJson("/api/v1/datasets/$dataset/invitations")->assertOk()->assertJsonPath('data.0.responses_count', 2)->assertJsonMissingPath('data.0.token_hash');
+    }
+
     public function test_contacts_require_explicit_permission(): void
     {
         $dataset = $this->dataset();
