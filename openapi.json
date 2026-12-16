@@ -10159,6 +10159,45 @@
                 "type": "null"
               }
             ]
+          },
+          "chi_square": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "statistic": {
+                    "type": "number"
+                  },
+                  "degrees_of_freedom": {
+                    "type": "integer"
+                  },
+                  "p_value": {
+                    "type": "number"
+                  },
+                  "cramers_v": {
+                    "type": "number"
+                  },
+                  "min_expected": {
+                    "type": "number"
+                  },
+                  "reliable": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "statistic",
+                  "degrees_of_freedom",
+                  "p_value",
+                  "cramers_v",
+                  "min_expected",
+                  "reliable"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

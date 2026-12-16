@@ -205,7 +205,7 @@ class Analytics
                         $cells[] = ['row_code' => $x['code'], 'column_code' => $y['code'], 'count' => $c, 'percentage' => $n ? round(100 * $c / $n, 2) : null];
                     }
                 }
-                $result += ['column_field_id' => $second['id'], 'rows' => $field['options'], 'columns' => $second['options'], 'cells' => $cells, 'percentage_basis' => 'valid_pairs'];
+                $result += ['column_field_id' => $second['id'], 'rows' => $field['options'], 'columns' => $second['options'], 'cells' => $cells, 'percentage_basis' => 'valid_pairs', 'chi_square' => ChiSquare::test($matrix)];
             } else {
                 $items = [];
                 foreach ($field['options'] as $option) {
