@@ -11,6 +11,9 @@ use Illuminate\Support\Facades\DB;
 
 class Analytics
 {
+    // Filtro especial: de dónde vino la respuesta (archivo importado o formulario directo).
+    public const SOURCE_FILTER = 'origen';
+
     public function __construct(private Catalog $catalog, private Normalizer $normalizer) {}
 
     public function filters(mixed $filters, string $survey): array
@@ -29,6 +32,13 @@ class Analytics
         foreach ($filters as &$filter) {
             if (! is_array($filter) || array_diff(array_keys($filter), ['field_id', 'operator', 'value']) || ! isset($filter['field_id'],$filter['operator']) || ! is_string($filter['field_id']) || ! is_string($filter['operator'])) {
                 throw new ApiProblem('invalid_filters', 'Cada condición contiene field_id, operator y value.');
+            }
+            if ($filter['field_id'] === self::SOURCE_FILTER) {
+                if ($filter['operator'] !== 'eq' || ! in_array($filter['value'] ?? null, ['import', 'direct'], true)) {
+                    throw new ApiProblem('invalid_filter_value', 'El origen admite eq con import o direct.');
+                }
+
+                continue;
             }
             $f = $this->catalog->publicField($this->catalog->field($survey, $filter['field_id']));
             $op = $filter['operator'];
@@ -78,6 +88,11 @@ class Analytics
     {
         $q = SurveyResponse::where('dataset_id', $dataset->id)->where('survey_type', $survey)->where('included', $included);
         foreach ($filters as $f) {
+            if ($f['field_id'] === self::SOURCE_FILTER) {
+                $q->where('source_kind', $f['value']);
+
+                continue;
+            }
             $base = fn ($a) => $a->selectRaw('1')->from('response_answers as a')->whereColumn('a.response_id', 'survey_responses.id')->where('a.field_id', $f['field_id']);
             $q->where(function ($outer) use ($f, $base) {
                 $outer->whereExists(function ($a) use ($f, $base) {

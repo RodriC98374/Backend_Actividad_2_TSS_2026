@@ -50,4 +50,19 @@ class DuplicatesTest extends TestCase
         $this->assertSame(6, \App\Models\SurveyResponse::where('dataset_id', $dataset)->where('included', true)->count());
         $this->getJson("/api/v1/datasets/$dataset/duplicates")->assertUnprocessable();
     }
+
+    public function test_statistics_can_be_limited_to_file_or_form_answers(): void
+    {
+        Sanctum::actingAs(User::factory()->create(['is_admin' => true]), ['admin']);
+        DB::statement('ALTER TABLE survey_responses DROP CONSTRAINT response_origin');
+        $dataset = $this->postJson('/api/v1/datasets', ['name' => 'Origen'])->assertCreated()->json('data.id');
+        $this->respond($dataset, 'import', ['T03' => true]);
+        $this->respond($dataset, 'import', ['T03' => false]);
+        $this->respond($dataset, 'direct', ['T03' => true]);
+        $url = "/api/v1/datasets/$dataset/analytics/distribution?survey_type=titulados&field_id=T03&filters=";
+        $this->getJson($url.urlencode('[]'))->assertOk()->assertJsonPath('data.denominator', 3);
+        $this->getJson($url.urlencode('[{"field_id":"origen","operator":"eq","value":"import"}]'))->assertOk()->assertJsonPath('data.denominator', 2);
+        $this->getJson($url.urlencode('[{"field_id":"origen","operator":"eq","value":"direct"}]'))->assertOk()->assertJsonPath('data.denominator', 1);
+        $this->getJson($url.urlencode('[{"field_id":"origen","operator":"eq","value":"otro"}]'))->assertUnprocessable();
+    }
 }
