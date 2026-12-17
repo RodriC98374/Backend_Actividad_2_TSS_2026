@@ -2,7 +2,7 @@
 
 `render.yaml` crea un servicio web gratuito y una base PostgreSQL gratuita, ambos nuevos e independientes de otros proyectos. La base gratuita de Render caduca a los 30 días. No usar esta configuración como archivo permanente de encuestas.
 
-El servicio usa `Dockerfile.render`: compila una revisión fija del fork público del frontend (puma-afk), instala PHP-FPM, Nginx y el lector PDF, y sirve la web y `/api` desde el mismo dominio. El Dockerfile y Compose locales siguen separados. Para actualizar la web, cambiar `FRONTEND_REF` por el commit revisado y volver a desplegar.
+El servicio usa `Dockerfile.render`: compila una revisión fija del repositorio público del frontend (rama entrega-final), instala PHP-FPM, Nginx y el lector PDF, y sirve la web y `/api` desde el mismo dominio. El Dockerfile y Compose locales siguen separados. Para actualizar la web, cambiar `FRONTEND_REF` por el commit revisado y volver a desplegar.
 
 ## Configuración inicial
 
