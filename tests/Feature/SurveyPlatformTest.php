@@ -127,6 +127,23 @@ class SurveyPlatformTest extends TestCase
         return [$result, $body, $key];
     }
 
+    public function test_same_file_uploaded_twice_is_flagged_and_cannot_be_incorporated_again(): void
+    {
+        // Actividad 4, MEJ-06 paso 2: subir el mismo archivo dos veces.
+        $dataset = $this->dataset();
+        [$first] = $this->upload($dataset);
+        $this->validateAndCommit($first);
+        $this->assertDatabaseCount('survey_responses', 2);
+
+        [$second] = $this->upload($dataset);
+        $this->getJson("/api/v1/imports/$second")->assertOk()->assertJsonPath('data.duplicate_import_ids', [$first]);
+        $run = $this->postJson("/api/v1/imports/$second/validate", ['expected_configuration_revision' => 2])->assertOk()->json('data.id');
+        $this->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson("/api/v1/imports/$second/commit", ['configuration_revision' => 2, 'validation_run_id' => $run, 'policy' => ['mode' => 'append']])
+            ->assertConflict()->assertJsonPath('code', 'duplicate_file');
+        $this->assertDatabaseCount('survey_responses', 2);
+    }
+
     public function test_import_list_filters_before_pagination(): void
     {
         $first = $this->dataset();
