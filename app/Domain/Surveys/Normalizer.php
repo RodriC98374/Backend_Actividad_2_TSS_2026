@@ -112,7 +112,8 @@ class Normalizer
                 break;
             default:
                 $valid = is_scalar($v) && ! is_bool($v);
-                $value = $valid ? (string) $v : null;
+                // Sin espacios sobrantes: el mismo texto debe ser igual en Excel, CSV y PDF.
+                $value = $valid ? trim((string) $v) : null;
         }
         $answer['state'] = $valid ? 'respondida' : 'invalida';
         $answer['value'] = $valid ? $value : null;
@@ -143,6 +144,60 @@ class Normalizer
         }
 
         return $answers;
+    }
+
+    /**
+     * Respuesta de un PDF con el texto recortado («Mediana (entre 31 a 99 funcio…») o con letras
+     * mezcladas con la celda vecina. Solo se completa si una única opción del cuestionario es
+     * compatible: el texto visible es su comienzo o contiene sus letras en orden. Si no, null.
+     */
+    public function recoverClipped(array $field, mixed $original): ?string
+    {
+        // En selección múltiple el recorte puede ocultar opciones enteras: completar contaría de menos.
+        if ($field['type'] === 'multiselect') {
+            return null;
+        }
+
+        return is_scalar($original) && ! is_bool($original) ? ($this->option($field, $original) ?? $this->uniqueOption($field, (string) $original)) : null;
+    }
+
+    private function uniqueOption(array $field, string $text): ?string
+    {
+        $seen = preg_replace('/[^a-z0-9]/', '', Catalog::compare($text));
+        if (strlen($seen) < 6) {
+            return null;
+        }
+        $prefix = [];
+        $ordered = [];
+        foreach ($field['options'] as $option) {
+            $label = preg_replace('/[^a-z0-9]/', '', Catalog::compare($option['label']));
+            if ($label !== '' && str_starts_with($label, $seen)) {
+                $prefix[] = $option['code'];
+            }
+            if ($label !== '' && self::inOrder($label, $seen)) {
+                $ordered[] = $option['code'];
+            }
+        }
+        if (count($prefix) === 1) {
+            return $prefix[0];
+        }
+
+        return $prefix === [] && count($ordered) === 1 ? $ordered[0] : null;
+    }
+
+    /** Todas las letras de $needle aparecen en $text en el mismo orden. */
+    private static function inOrder(string $needle, string $text): bool
+    {
+        $position = 0;
+        foreach (str_split($needle) as $char) {
+            $position = strpos($text, $char, $position);
+            if ($position === false) {
+                return false;
+            }
+            $position++;
+        }
+
+        return true;
     }
 
     /** «2 años», «2 anios», «Dos años», «1 año» → número de años; cualquier otra cosa queda como está. */

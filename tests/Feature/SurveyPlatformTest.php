@@ -49,7 +49,9 @@ class SurveyPlatformTest extends TestCase
         $raw = RawRow::where('import_sheet_id', $sheet)->where('row_number', 4)->firstOrFail();
         $this->assertSame(['page' => 32, 'table_row' => 1], $raw->original_cells[31]['source']);
         $cells = $raw->original_cells;
+        // Recorte ambiguo: «de acuerdo» sirve para más de una opción, así que no se completa.
         $cells[14]['pdf_text_clipped'] = true;
+        $cells[14]['value'] = $cells[14]['display_text'] = 'de acuerdo';
         $raw->update(['original_cells' => $cells]);
         $this->getJson("/api/v1/imports/$id/sheets/$sheet/assessment?survey_type=empleadores&header_row=1")
             ->assertOk()->assertJsonPath('data.columns.14.field_candidates.0', 'P01');

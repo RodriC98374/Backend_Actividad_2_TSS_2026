@@ -132,9 +132,11 @@ class SheetAssessment
     private function candidates(string $normalized, array $fields): array
     {
         $exact = [];
+        // Google Forms llama «Dirección de correo electrónico» al correo que recoge el formulario.
+        $plain = preg_replace('/^direccion de /', '', $normalized);
         foreach ($fields as $field) {
             $names = array_map($this->normalize(...), [$field['id'], $field['name'], $field['label'], ...($field['aliases'] ?? [])]);
-            if (in_array($normalized, $names, true)) {
+            if (in_array($normalized, $names, true) || ($field['type'] === 'contact' && in_array($plain, $names, true))) {
                 $exact[] = $field['id'];
             }
         }

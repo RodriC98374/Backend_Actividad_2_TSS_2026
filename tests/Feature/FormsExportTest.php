@@ -72,4 +72,30 @@ class FormsExportTest extends TestCase
         // Las celdas «A;B;» son válidas y T11 no depende de T08.
         $this->assertSame(0, QualityIssue::where('import_id', $import['id'])->whereIn('code', ['invalid_value', 'skip_violation'])->count());
     }
+
+    public function test_clipped_pdf_answers_are_completed_only_when_a_single_option_fits(): void
+    {
+        $normalizer = new Normalizer;
+        $size = ['id' => 'E03', 'type' => 'category', 'options' => [['code' => 'mediana', 'label' => 'Mediana (entre 31 a 99 funcionarios)'], ['code' => 'pequena', 'label' => 'Pequeña (entre 11 a 30 funcionarios)']]];
+        $level = ['id' => 'E07', 'type' => 'category', 'options' => [['code' => 'licenciatura', 'label' => 'Licenciatura'], ['code' => 'diplomado', 'label' => 'Diplomado'], ['code' => 'maestria', 'label' => 'Maestría']]];
+        $scale = ['id' => 'P01', 'type' => 'scale', 'options' => [['code' => 'total', 'label' => 'Totalmente de acuerdo'], ['code' => 'parcial', 'label' => 'Parcialmente de acuerdo']]];
+        // Texto cortado al final: es el comienzo de una sola opción.
+        $this->assertSame('mediana', $normalizer->recoverClipped($size, 'Mediana (entre 31 a 99 funcionarios'));
+        // Letras mezcladas con la celda vecina: una sola opción conserva sus letras en orden.
+        $this->assertSame('licenciatura', $normalizer->recoverClipped($level, 'sL dicee lnac oiartguarnaización'));
+        // Dos opciones posibles o texto muy corto: no se completa.
+        $this->assertNull($normalizer->recoverClipped($scale, 'mente de acuerdo'));
+        $this->assertNull($normalizer->recoverClipped($size, 'Med'));
+        // En selección múltiple el recorte puede esconder opciones enteras.
+        $this->assertNull($normalizer->recoverClipped(['id' => 'E09', 'type' => 'multiselect', 'options' => $size['options']], ['Mediana (entre 31']));
+    }
+
+    public function test_free_text_is_trimmed_and_google_forms_email_column_is_recognized(): void
+    {
+        $this->assertSame('Comteco', (new Normalizer)->field(['id' => 'E01', 'type' => 'text'], 'Comteco ')['value']);
+        $dataset = $this->postJson('/api/v1/datasets', ['name' => 'Google'])->assertCreated()->json('data.id');
+        $import = $this->postJson('/api/v1/imports', ['dataset_id' => $dataset, 'file' => UploadedFile::fake()->createWithContent('g.csv', "Marca temporal,Dirección de correo electrónico\n10/1/2026 18:18:11,a@b.co\n"), 'csv_delimiter' => ','])->assertCreated()->json('data');
+        $columns = $this->getJson("/api/v1/imports/{$import['id']}/sheets/{$import['sheets'][0]['id']}/assessment?survey_type=empleadores&header_row=1")->assertOk()->json('data.columns');
+        $this->assertSame([[], ['E00']], array_column($columns, 'field_candidates'));
+    }
 }

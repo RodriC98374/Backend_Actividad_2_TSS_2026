@@ -327,9 +327,17 @@ class ImportService
                         }
                         foreach ($columns as $index) {
                             if ($cells->get($index)['pdf_text_clipped'] ?? false) {
-                                $answer['state'] = 'indeterminada';
-                                $answer['value'] = null;
-                                $issues[] = [$field['id'], 'pdf_text_clipped', 'Texto posiblemente recortado o superpuesto en el PDF; no se usa como respuesta válida.'];
+                                $recovered = in_array($field['type'], ['category', 'range', 'scale'], true) ? $this->normalizer->recoverClipped($field, $original) : null;
+                                if ($recovered !== null) {
+                                    $answer['state'] = 'respondida';
+                                    $answer['value'] = $recovered;
+                                    $answer['provenance']['rule_codes'][] = 'pdf_clipped_text_recovered';
+                                    $issues[] = [$field['id'], 'pdf_text_recovered', 'Texto recortado en el PDF; se completó con la única opción del cuestionario compatible.', ['original' => is_array($original) ? $original : (string) $original]];
+                                } else {
+                                    $answer['state'] = 'indeterminada';
+                                    $answer['value'] = null;
+                                    $issues[] = [$field['id'], 'pdf_text_clipped', 'Texto posiblemente recortado o superpuesto en el PDF; no se usa como respuesta válida.'];
+                                }
                             }
                             if (($cells->get($index)['type'] ?? '') === 'formula' && ($cells->get($index)['value'] ?? null) === null) {
                                 $answer['state'] = 'indeterminada';

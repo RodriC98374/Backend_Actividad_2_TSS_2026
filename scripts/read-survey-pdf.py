@@ -107,6 +107,10 @@ def reconstruct(blocks, max_rows=10000, max_cells=200000):
 def read(path, max_pages=64, max_rows=10000, max_cells=200000):
     blocks = []
     with pdfplumber.open(path) as document:
+        first = document.pages[0].extract_text() or '' if document.pages else ''
+        if 'marcatemporal' not in normalized(first[:200]):
+            raise ValueError('Este PDF no tiene el formato de respuestas de empleadores de Google Forms. '
+                             'Para titulados u otros formularios, sube el Excel o CSV exportado del formulario.')
         if len(document.pages) > max_pages:
             raise ValueError('El PDF supera el límite de páginas.')
         for number, page in enumerate(document.pages, 1):
