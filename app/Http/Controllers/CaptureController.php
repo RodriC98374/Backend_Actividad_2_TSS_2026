@@ -17,7 +17,8 @@ class CaptureController extends Controller
 {
     /** Los de empleadores son provisionales hasta revisar la encuesta oficial. */
     private const REQUIRED_FIELDS = [
-        'titulados' => ['X01', 'X03', 'X05', 'X06', 'X07'],
+        // X03 no: repetía la situación laboral de T14 y el formulario ya no la muestra.
+        'titulados' => ['X01', 'X05', 'X06', 'X07'],
         'empleadores' => ['E01', 'E02', 'E03', 'E04'],
     ];
 
@@ -118,9 +119,6 @@ class CaptureController extends Controller
             if ($i->survey_type === 'titulados') {
                 if (($answers['X02']['value'] ?? null) !== null && $answers['X02']['value'] < $answers['X01']['value']) {
                     $errors['answers.X02'] = ['La titulación no puede preceder al egreso.'];
-                }
-                if (in_array($answers['X03']['value'], ['empleado', 'independiente', 'emprendimiento']) && $answers['X04']['state'] !== 'respondida') {
-                    $errors['answers.X04'] = ['Indique el sector laboral.'];
                 }
                 foreach (['T32', 'T33', 'T34'] as $id) {
                     if ($answers[$id]['value'] !== null && $answers['T31']['value'] !== true) {

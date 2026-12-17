@@ -45,14 +45,18 @@ class SchemaRegistryTest extends TestCase
 
     public function test_frozen_catalogs_keep_every_legacy_field_option_and_order(): void
     {
-        $original = json_decode(file_get_contents(config_path('survey-catalog.json')), true, flags: JSON_THROW_ON_ERROR);
+        // v1 y la versión antigua salen de la entrada congelada; la vigente (v2) es el catálogo de config.
+        $frozen = json_decode(file_get_contents(database_path('data/survey-catalog-2026-10-17.json')), true, flags: JSON_THROW_ON_ERROR);
+        $current = json_decode(file_get_contents(config_path('survey-catalog.json')), true, flags: JSON_THROW_ON_ERROR);
         foreach (['titulados', 'empleadores'] as $survey) {
-            foreach ([config('surveys.legacy_version'), config('surveys.dictionary_version')] as $dictionary) {
-                $expected = array_values(array_filter($original, fn ($f) => $f['survey_type'] === $survey && ($dictionary !== config('surveys.legacy_version') || ! str_starts_with($f['id'], 'X'))));
-                $this->assertEquals($expected, app(Catalog::class)->fields($survey, $dictionary));
-            }
+            $only = fn ($catalog, $withX = true) => array_values(array_filter($catalog, fn ($f) => $f['survey_type'] === $survey && ($withX || ! str_starts_with($f['id'], 'X'))));
+            $this->assertEquals($only($frozen, false), app(Catalog::class)->fields($survey, config('surveys.legacy_version')));
+            $this->assertEquals($only($frozen), app(Catalog::class)->fields($survey, 'umss-hibrido-v1'));
+            $this->assertEquals($only($current), app(Catalog::class)->fields($survey, config('surveys.dictionary_version')));
         }
-        $this->assertSame(4, SchemaVersion::where('status', 'published')->count());
+        // v2 = v1 + 15 preguntas de titulados; empleadores no cambia.
+        $this->assertCount(count(array_filter($frozen, fn ($f) => $f['survey_type'] === 'titulados')) + 15, app(Catalog::class)->fields('titulados'));
+        $this->assertSame(6, SchemaVersion::where('status', 'published')->count());
     }
 
     public function test_create_edit_publish_clone_and_bind_without_mutating_old_definitions(): void

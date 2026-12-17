@@ -8,6 +8,7 @@ use App\Http\Controllers\DatasetController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\ImportReviewController;
+use App\Http\Controllers\IndicatorReviewController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ResponseController;
 use App\Http\Controllers\SchemaController;
@@ -39,6 +40,8 @@ Route::prefix('v1')->group(function () {
         Route::post('datasets', [DatasetController::class, 'store']);
         Route::get('datasets/{dataset}', [DatasetController::class, 'show']);
         Route::get('datasets/{dataset}/summary', [DatasetController::class, 'summary']);
+        Route::get('datasets/{dataset}/indicator-reviews', [IndicatorReviewController::class, 'index']);
+        Route::put('datasets/{dataset}/indicator-reviews/{code}', [IndicatorReviewController::class, 'update']);
         Route::get('import-profiles', [ProfileController::class, 'index']);
         Route::post('import-profiles', [ProfileController::class, 'store']);
         Route::get('import-profiles/{profile}', [ProfileController::class, 'show']);
@@ -59,6 +62,7 @@ Route::prefix('v1')->group(function () {
         Route::get('imports/{import}/review-summary', [ImportReviewController::class, 'summary']);
         Route::post('imports/{import}/review-exclusions', [ImportReviewController::class, 'exclude']);
         Route::post('imports/{import}/row-decisions', [ImportController::class, 'decisions']);
+        Route::get('imports/{import}/commit-options', [ImportController::class, 'commitOptions']);
         Route::post('imports/{import}/commit', [ImportController::class, 'commit']);
         Route::get('datasets/{dataset}/responses', [ResponseController::class, 'index']);
         Route::get('datasets/{dataset}/duplicates', [ResponseController::class, 'duplicates']);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Imports\ImportService;
 use App\Domain\Imports\SheetAssessment;
+use App\Domain\Surveys\Duplicates;
 use App\Domain\Surveys\ResponseWriter;
 use App\Models\ImportSheet;
 use App\Models\PreparedRow;
@@ -127,6 +128,31 @@ class ImportController extends Controller
             ->orderBy('quality_issues.id');
 
         return Api::page($query, $r);
+    }
+
+    /**
+     * Antes de incorporar: qué cargas anteriores puede reemplazar este archivo (mismo tipo de encuesta)
+     * y cuántas de sus filas ya están en el estudio con respuestas idénticas.
+     */
+    public function commitOptions(Request $r, SurveyImport $import, Duplicates $duplicates)
+    {
+        Api::imports($r);
+        $kinds = ImportSheet::where('import_id', $import->id)->where('selected', true)->pluck('survey_type')->unique()->sort()->values()->all();
+        $replaceable = [];
+        foreach (SurveyImport::where('dataset_id', $import->dataset_id)->where('status', 'committed')->where('id', '!=', $import->id)->latest()->get(['id', 'original_name', 'committed_at']) as $previous) {
+            $previousKinds = ImportSheet::where('import_id', $previous->id)->where('selected', true)->pluck('survey_type')->unique()->sort()->values()->all();
+            if ($kinds && $previousKinds === $kinds) {
+                $replaceable[] = ['id' => $previous->id, 'original_name' => $previous->original_name, 'committed_at' => $previous->committed_at?->toJSON()];
+            }
+        }
+        $overlap = ['rows' => 0, 'imports' => []];
+        $run = ValidationRun::where('import_id', $import->id)->latest('created_at')->value('id');
+        if (count($kinds) === 1 && $run) {
+            $rows = PreparedRow::where('validation_run_id', $run)->where('proposed_inclusion', true)->cursor()->map(fn ($p) => $p->prepared_fields);
+            $overlap = $duplicates->overlap($import->dataset_id, $kinds[0], $rows);
+        }
+
+        return Api::data(['survey_types' => $kinds, 'replaceable' => $replaceable, 'overlap' => $overlap]);
     }
 
     public function decisions(Request $r, SurveyImport $import)

@@ -146,6 +146,25 @@ class SurveyPlatformTest extends TestCase
         $this->assertDatabaseCount('survey_responses', 2);
     }
 
+    public function test_same_answers_in_another_file_format_are_reported_before_commit(): void
+    {
+        // El mismo formulario subido como Excel y luego como CSV: otro archivo, mismas personas.
+        $dataset = $this->dataset();
+        $fields = ['T03', 'T07', 'T08', 'T12', 'T28', 'T30', 'X01', 'X02'];
+        $rows = "Sí,Diplomado en datos,Sí,5,Ninguna,Ninguna,2015,2017\nSí,Maestría en TI,Sí,9,Redes,Ninguna,2010,2012\n";
+        [$first] = $this->upload($dataset, "a,b,c,d,e,f,g,h\n".$rows, $fields);
+        $this->validateAndCommit($first);
+
+        [$second] = $this->upload($dataset, "A,B,C,D,E,F,G,H\n".$rows."No,,No,1,Base de datos,Ninguna,2020,2022\n", $fields);
+        $this->postJson("/api/v1/imports/$second/validate", ['expected_configuration_revision' => 2])->assertOk();
+        $options = $this->getJson("/api/v1/imports/$second/commit-options")->assertOk()->json('data');
+
+        $this->assertSame(['titulados'], $options['survey_types']);
+        $this->assertSame([$first], array_column($options['replaceable'], 'id'));
+        $this->assertSame(2, $options['overlap']['rows']);
+        $this->assertSame([['id' => $first, 'original_name' => 'encuestas.csv', 'rows' => 2]], $options['overlap']['imports']);
+    }
+
     public function test_import_list_filters_before_pagination(): void
     {
         $first = $this->dataset();

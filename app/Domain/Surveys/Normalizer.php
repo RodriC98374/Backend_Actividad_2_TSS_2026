@@ -21,7 +21,10 @@ class Normalizer
     private const NUMBER_WORDS = ['cero' => 0, 'un' => 1, 'uno' => 1, 'dos' => 2, 'tres' => 3, 'cuatro' => 4, 'cinco' => 5, 'seis' => 6, 'siete' => 7, 'ocho' => 8, 'nueve' => 9, 'diez' => 10, 'once' => 11, 'doce' => 12, 'trece' => 13, 'catorce' => 14, 'quince' => 15, 'dieciseis' => 16, 'diecisiete' => 17, 'dieciocho' => 18, 'diecinueve' => 19, 'veinte' => 20];
 
     // Pregunta => situaciones laborales (T14) en las que corresponde responderla.
-    public const WORK_SKIPS = ['T15' => ['emprendimiento_tiempo_completo'], 'T16' => ['emprendimiento_tiempo_completo'], 'T17' => ['emprendimiento_tiempo_completo'], 'T18' => ['emprendimiento_tiempo_completo'], 'T19' => ['emprendimiento_tiempo_completo'], 'T20' => ['organizacion', 'emprendimiento_tiempo_completo']];
+    // T35-T47 (trabajo actual) solo para quien trabaja en una organización; T48-T49 para quien no trabaja.
+    public const WORK_SKIPS = ['T15' => ['emprendimiento_tiempo_completo'], 'T16' => ['emprendimiento_tiempo_completo'], 'T17' => ['emprendimiento_tiempo_completo'], 'T18' => ['emprendimiento_tiempo_completo'], 'T19' => ['emprendimiento_tiempo_completo'], 'T20' => ['organizacion', 'emprendimiento_tiempo_completo'],
+        'T35' => ['organizacion'], 'T36' => ['organizacion'], 'T37' => ['organizacion'], 'T38' => ['organizacion'], 'T39' => ['organizacion'], 'T40' => ['organizacion'], 'T41' => ['organizacion'], 'T42' => ['organizacion'], 'T43' => ['organizacion'], 'T44' => ['organizacion'], 'T45' => ['organizacion'], 'T46' => ['organizacion'], 'T47' => ['organizacion'],
+        'T48' => ['sin_trabajo'], 'T49' => ['sin_trabajo']];
 
     // Preguntas obligatorias según la situación laboral (T14).
     public const WORK_REQUIRED = ['T21' => ['organizacion']];
@@ -104,6 +107,17 @@ class Normalizer
                     break;
                 }
                 $value = trim((string) $v);
+                if (self::declinedContact($value)) {
+                    // «No tengo», «N/a», «.»: la persona no dio el dato; no es un contacto mal escrito.
+                    $answer['state'] = 'sin_respuesta';
+                    $answer['provenance']['rule_codes'][] = 'contact_declined';
+
+                    return $answer;
+                }
+                if ($f['id'] === 'T34' && preg_match('~^((www|[a-z]{2})\.)?linkedin\.com/\S+$~i', $value)) {
+                    $value = 'https://'.$value;
+                    $answer['provenance']['rule_codes'][] = 'url_scheme_added';
+                }
                 $valid = match ($f['id']) {
                     'T32','E00' => filter_var($value, FILTER_VALIDATE_EMAIL) !== false,
                     'T34' => filter_var($value, FILTER_VALIDATE_URL) !== false && in_array(strtolower(parse_url($value, PHP_URL_SCHEME) ?? ''), ['http', 'https']),
@@ -119,6 +133,15 @@ class Normalizer
         $answer['value'] = $valid ? $value : null;
 
         return $answer;
+    }
+
+    private static function declinedContact(string $value): bool
+    {
+        $plain = trim(preg_replace('/[^a-z0-9 ]+/', '', Catalog::compare($value)));
+
+        return $plain === ''
+            || in_array($plain, ['na', 'n a', 'no', 'ninguno', 'ninguna', 'nada', 'sin', 'sin dato', 'sn', 'prefiero no responder', 'prefiero no decir'], true)
+            || (bool) preg_match('/^no (tengo|uso|us|utilizo|cuento)\b/', $plain);
     }
 
     public function option(array $f, mixed $v): ?string

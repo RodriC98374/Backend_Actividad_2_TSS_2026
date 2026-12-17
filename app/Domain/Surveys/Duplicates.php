@@ -4,6 +4,7 @@ namespace App\Domain\Surveys;
 
 use App\Models\ContactDetail;
 use App\Models\ResponseAnswer;
+use App\Models\SurveyImport;
 use App\Models\SurveyResponse;
 
 /**
@@ -44,9 +45,8 @@ class Duplicates
             $answers[$answer->response_id][$answer->field_id] = json_encode($answer->value);
         }
         foreach ($answers as $id => $fields) {
-            if (count($fields) >= self::MIN_IDENTICAL_ANSWERS) {
-                ksort($fields);
-                $keys['answers:'.hash('sha256', json_encode($fields))][] = $id;
+            if ($signature = self::signature($fields)) {
+                $keys['answers:'.$signature][] = $id;
             }
         }
         $groups = [];
@@ -77,5 +77,66 @@ class Duplicates
         }
 
         return array_values($groups);
+    }
+
+    /** Huella de las respuestas (sin contactos); null si hay muy pocas para distinguir personas. */
+    public static function signature(array $fields): ?string
+    {
+        if (count($fields) < self::MIN_IDENTICAL_ANSWERS) {
+            return null;
+        }
+        ksort($fields);
+
+        return hash('sha256', json_encode($fields));
+    }
+
+    /**
+     * Filas de un archivo por incorporar cuyas respuestas ya están en el estudio.
+     * Detecta, por ejemplo, el mismo formulario subido otra vez como CSV.
+     *
+     * @param  iterable<array>  $rows  prepared_fields de las filas que se incorporarían
+     * @return array{rows:int, imports:list<array{id:string, original_name:string, rows:int}>}
+     */
+    public function overlap(string $datasetId, string $survey, iterable $rows): array
+    {
+        $sources = SurveyResponse::where('survey_responses.dataset_id', $datasetId)->where('survey_responses.survey_type', $survey)->where('survey_responses.included', true)
+            ->join('raw_rows', 'raw_rows.id', '=', 'survey_responses.raw_row_id')
+            ->join('import_sheets', 'import_sheets.id', '=', 'raw_rows.import_sheet_id')
+            ->join('imports', 'imports.id', '=', 'import_sheets.import_id')
+            ->pluck('imports.id as source_import_id', 'survey_responses.id as source_response_id');
+        $names = [];
+        $known = [];
+        if ($sources->isNotEmpty()) {
+            $answers = [];
+            foreach (ResponseAnswer::whereIn('response_id', $sources->keys())->where('state', 'respondida')->whereNotIn('field_id', array_keys(ResponseWriter::CONTACT_FIELDS))->cursor() as $answer) {
+                $answers[$answer->response_id][$answer->field_id] = json_encode($answer->value);
+            }
+            foreach ($answers as $id => $fields) {
+                if ($signature = self::signature($fields)) {
+                    $known[$signature] = $sources[$id];
+                }
+            }
+        }
+        $matches = [];
+        foreach ($rows as $prepared) {
+            $fields = [];
+            foreach ($prepared as $answer) {
+                if (($answer['state'] ?? null) === 'respondida' && ! isset(ResponseWriter::CONTACT_FIELDS[$answer['field_id']])) {
+                    $fields[$answer['field_id']] = json_encode($answer['value']);
+                }
+            }
+            $signature = self::signature($fields);
+            if ($signature && isset($known[$signature])) {
+                $matches[$known[$signature]] = ($matches[$known[$signature]] ?? 0) + 1;
+            }
+        }
+        if ($matches) {
+            $names = SurveyImport::whereIn('id', array_keys($matches))->pluck('original_name', 'id');
+        }
+
+        return [
+            'rows' => array_sum($matches),
+            'imports' => array_map(fn ($id) => ['id' => $id, 'original_name' => $names[$id] ?? '', 'rows' => $matches[$id]], array_keys($matches)),
+        ];
     }
 }

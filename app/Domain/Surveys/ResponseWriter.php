@@ -3,6 +3,7 @@
 namespace App\Domain\Surveys;
 
 use App\Models\ContactDetail;
+use App\Models\RawRow;
 use App\Models\ResponseAnswer;
 use App\Models\SurveyResponse;
 
@@ -37,6 +38,11 @@ class ResponseWriter
     {
         $data = $response->toArray();
         $data['answers'] = ResponseAnswer::where('response_id', $response->id)->orderBy('field_id')->get(['field_id', 'state', 'value', 'provenance'])->toArray();
+        // Para ubicar la respuesta en el archivo original (fila y nombre), no solo por su identificador.
+        $source = $response->raw_row_id ? RawRow::join('import_sheets', 'import_sheets.id', '=', 'raw_rows.import_sheet_id')->join('imports', 'imports.id', '=', 'import_sheets.import_id')
+            ->where('raw_rows.id', $response->raw_row_id)->first(['raw_rows.row_number', 'imports.original_name']) : null;
+        $data['source_row_number'] = $source?->row_number;
+        $data['source_name'] = $source?->original_name;
 
         return $data;
     }

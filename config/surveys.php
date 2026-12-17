@@ -1,8 +1,11 @@
 <?php
 
 return [
-    'dictionary_version' => 'umss-hibrido-v1',
+    // v2 agrega 15 preguntas del cuestionario de titulados que faltaban (migración 2026_12_17).
+    'dictionary_version' => 'umss-hibrido-v2',
     'legacy_version' => 'umss-encuestas-2026-10-10',
+    // Versiones anteriores que siguen leyéndose (importaciones e invitaciones ya creadas).
+    'readable_versions' => ['umss-hibrido-v1'],
     'questionnaire_version' => 'academico-titulados-v1',
     'max_schema_fields' => (int) env('SCHEMA_MAX_FIELDS', 1000),
     'max_file_kb' => (int) env('IMPORT_MAX_FILE_KB', 10240),

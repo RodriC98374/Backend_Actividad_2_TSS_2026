@@ -471,6 +471,13 @@ class ImportService
      */
     public static function splitSelections(string $cell, string $delimiter): array
     {
+        // Microsoft Forms exporta algunas selecciones múltiples como lista JSON: ["Desarrollo","Computo"].
+        if (str_starts_with(trim($cell), '[')) {
+            $list = json_decode(trim($cell), true);
+            if (is_array($list) && array_is_list($list) && array_filter($list, 'is_string') === $list) {
+                return array_values(array_filter(array_map('trim', $list), fn ($v) => $v !== ''));
+            }
+        }
         $items = [];
         $current = '';
         $depth = 0;

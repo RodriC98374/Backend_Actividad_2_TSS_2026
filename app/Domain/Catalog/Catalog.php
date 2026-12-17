@@ -15,7 +15,7 @@ class Catalog
     public function version(?string $version = null): string
     {
         $version ??= config('surveys.dictionary_version');
-        if (! in_array($version, [config('surveys.dictionary_version'), config('surveys.legacy_version')], true)) {
+        if (! in_array($version, [config('surveys.dictionary_version'), config('surveys.legacy_version'), ...config('surveys.readable_versions', [])], true)) {
             throw new ApiProblem('unknown_dictionary', 'Versión del catálogo no disponible.');
         }
 

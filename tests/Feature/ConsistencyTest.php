@@ -55,16 +55,21 @@ class ConsistencyTest extends TestCase
         $dataset = $this->postJson('/api/v1/datasets', ['name' => 'Formulario'])->assertCreated()->json('data.id');
         $inv = $this->postJson("/api/v1/datasets/$dataset/invitations", [])->assertCreated()->json('data');
         $fields = collect(app(Catalog::class)->fields('titulados'))->keyBy('id');
-        $base = ['X01' => 2020, 'X03' => 'sin_trabajo', 'X05' => 'maestria', 'X06' => $fields['X06']['options'][0]['code'], 'X07' => ['recursos_propios']];
+        // Sin X03: la situación laboral se pregunta una sola vez (T14).
+        $base = ['X01' => 2020, 'X05' => 'maestria', 'X06' => $fields['X06']['options'][0]['code'], 'X07' => ['recursos_propios']];
         $this->withHeader('Authorization', 'Bearer '.$inv['token']);
 
-        $errors = $this->postJson('/api/v1/capture/submissions', ['consent' => true, 'answers' => $base + ['T12' => 80, 'T08' => false, 'T09' => $fields['T09']['options'][0]['code'], 'T14' => 'organizacion']])
+        $errors = $this->postJson('/api/v1/capture/submissions', ['consent' => true, 'answers' => $base + ['T12' => 80, 'T08' => false, 'T09' => $fields['T09']['options'][0]['code'], 'T14' => 'organizacion', 'T49' => true]])
             ->assertUnprocessable()->json('errors');
         $this->assertSame(['Valor imposible: se admite de 0 a 50.'], $errors['answers.T12']);
         $this->assertSame(['Respondida aunque, según T08, debía saltarse.'], $errors['answers.T09']);
         $this->assertSame(['Sin respuesta, aunque es obligatoria para quien trabaja en una organización (T14).'], $errors['answers.T21']);
+        // T49 («¿trabajó antes?») es solo para quien no trabaja; X03 y X04 ya no se piden.
+        $this->assertSame(['Respondida aunque, según T14, debía saltarse.'], $errors['answers.T49']);
+        $this->assertArrayNotHasKey('answers.X03', $errors);
+        $this->assertArrayNotHasKey('answers.X04', $errors);
         $this->assertDatabaseCount('survey_responses', 0);
 
-        $this->postJson('/api/v1/capture/submissions', ['consent' => true, 'answers' => $base + ['T12' => 50, 'T08' => false, 'T14' => 'organizacion', 'T21' => 'menos_de_1_mes']])->assertCreated();
+        $this->postJson('/api/v1/capture/submissions', ['consent' => true, 'answers' => $base + ['T12' => 50, 'T08' => false, 'T14' => 'organizacion', 'T21' => 'menos_de_1_mes', 'T36' => 'banca', 'T40' => ['desarrollo', 'computo']]])->assertCreated();
     }
 }

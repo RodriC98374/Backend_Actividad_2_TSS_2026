@@ -33,6 +33,9 @@ class FormsExportTest extends TestCase
     {
         $this->assertSame(['Técnico (desarrollo, redes)', 'Analista (sistemas, datos)', 'Otro'], ImportService::splitSelections('Técnico (desarrollo, redes), Analista (sistemas, datos), Otro', ', '));
         $this->assertSame(['Base de Datos', 'Redes', 'T.I.S.'], ImportService::splitSelections('Base de Datos;Redes;T.I.S.;', ';'));
+        // Lista JSON de Microsoft Forms, con cualquier separador configurado.
+        $this->assertSame(['Desarrollo', 'Computo'], ImportService::splitSelections('["Desarrollo","Computo"]', ','));
+        $this->assertSame(['Desarrollo'], ImportService::splitSelections('Desarrollo', ','));
     }
 
     public function test_years_written_as_text_are_converted_and_traced(): void
@@ -71,6 +74,23 @@ class FormsExportTest extends TestCase
 
         // Las celdas «A;B;» son válidas y T11 no depende de T08.
         $this->assertSame(0, QualityIssue::where('import_id', $import['id'])->whereIn('code', ['invalid_value', 'skip_violation'])->count());
+    }
+
+    public function test_contact_refusals_are_not_errors_and_linkedin_without_scheme_is_accepted(): void
+    {
+        $normalizer = new Normalizer;
+        $linkedin = ['id' => 'T34', 'type' => 'contact'];
+        $answer = $normalizer->field($linkedin, 'linkedin.com/in/ana-perez');
+        $this->assertSame(['respondida', 'https://linkedin.com/in/ana-perez'], [$answer['state'], $answer['value']]);
+        $this->assertContains('url_scheme_added', $answer['provenance']['rule_codes']);
+        $this->assertSame('https://bo.linkedin.com/in/ana', $normalizer->field($linkedin, 'bo.linkedin.com/in/ana')['value']);
+        foreach (['No tengo', 'N/a', ' N/A', '.', '-', 'Prefiero no responder ', 'No uso', 'ninguno'] as $text) {
+            $this->assertSame('sin_respuesta', $normalizer->field($linkedin, $text)['state'], $text);
+            $this->assertSame('sin_respuesta', $normalizer->field(['id' => 'T33', 'type' => 'contact'], $text)['state'], $text);
+        }
+        // Un nombre en lugar del enlace sigue siendo un dato mal escrito; un teléfono no se descarta.
+        $this->assertSame('invalida', $normalizer->field($linkedin, 'Ana Pérez')['state']);
+        $this->assertSame('respondida', $normalizer->field(['id' => 'T33', 'type' => 'contact'], '71234567')['state']);
     }
 
     public function test_clipped_pdf_answers_are_completed_only_when_a_single_option_fits(): void

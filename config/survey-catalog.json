@@ -335,6 +335,355 @@
     "uncertain_unit": false
   },
   {
+    "id": "T35",
+    "name": "empresa_actual",
+    "label": "Nombre de la empresa u organización donde trabaja actualmente:",
+    "type": "text",
+    "survey_type": "titulados",
+    "options": [],
+    "aliases": [],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T36",
+    "name": "rubro_organizacion",
+    "label": "¿CUÁL ES EL RUBRO DE LA ORGANIZACIÓN DONDE TRABAJA ACTUALMENTE?",
+    "type": "category",
+    "survey_type": "titulados",
+    "options": [
+      {
+        "code": "desarrollo_de_software",
+        "label": "Desarrollo de Software"
+      },
+      {
+        "code": "telecomunicaciones",
+        "label": "Telecomunicaciones"
+      },
+      {
+        "code": "banca",
+        "label": "Banca"
+      },
+      {
+        "code": "redes_de_computadoras",
+        "label": "Redes de Computadoras"
+      },
+      {
+        "code": "educacion",
+        "label": "Educación"
+      },
+      {
+        "code": "salud",
+        "label": "Salud"
+      }
+    ],
+    "aliases": [],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T37",
+    "name": "rubro_otro_texto",
+    "label": "Otro rubro (texto)",
+    "type": "text",
+    "survey_type": "titulados",
+    "options": [],
+    "aliases": [
+      "OTRO RUBRO:"
+    ],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T38",
+    "name": "sector_trabajo",
+    "label": "EL TRABAJO EN EL QUE SE ENCUENTRA, ¿A QUÉ SECTOR CORRESPONDE?",
+    "type": "category",
+    "survey_type": "titulados",
+    "options": [
+      {
+        "code": "privado",
+        "label": "Privado"
+      },
+      {
+        "code": "publico",
+        "label": "Público"
+      }
+    ],
+    "aliases": [],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T39",
+    "name": "departamento_trabajo",
+    "label": "¿EN QUÉ DEPARTAMENTO DE BOLIVIA TRABAJA?",
+    "type": "category",
+    "survey_type": "titulados",
+    "options": [
+      {
+        "code": "cochabamba",
+        "label": "Cochabamba"
+      },
+      {
+        "code": "la_paz",
+        "label": "La Paz"
+      },
+      {
+        "code": "santa_cruz",
+        "label": "Santa Cruz"
+      },
+      {
+        "code": "oruro",
+        "label": "Oruro"
+      },
+      {
+        "code": "potosi",
+        "label": "Potosí"
+      },
+      {
+        "code": "chuquisaca",
+        "label": "Chuquisaca"
+      },
+      {
+        "code": "tarija",
+        "label": "Tarija"
+      },
+      {
+        "code": "beni",
+        "label": "Beni"
+      },
+      {
+        "code": "pando",
+        "label": "Pando"
+      },
+      {
+        "code": "extranjero",
+        "label": "Extranjero"
+      }
+    ],
+    "aliases": [],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T40",
+    "name": "area_en_organizacion",
+    "label": "¿CUÁL ES EL ÁREA DENTRO DE LA ORGANIZACIÓN DONDE DESARROLLA SUS ACTIVIDADES PROFESIONALES?",
+    "type": "multiselect",
+    "survey_type": "titulados",
+    "options": [
+      {
+        "code": "desarrollo",
+        "label": "Desarrollo"
+      },
+      {
+        "code": "computo",
+        "label": "Computo"
+      },
+      {
+        "code": "administracion",
+        "label": "Administración"
+      },
+      {
+        "code": "contabilidad",
+        "label": "Contabilidad"
+      },
+      {
+        "code": "r_r_h_h",
+        "label": "R.R.H.H."
+      }
+    ],
+    "aliases": [],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T41",
+    "name": "area_otra_texto",
+    "label": "Otra área (texto)",
+    "type": "text",
+    "survey_type": "titulados",
+    "options": [],
+    "aliases": [
+      "OTR@ AREA:"
+    ],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T42",
+    "name": "cargo_actual",
+    "label": "¿Cuál es el cargo que desempeña en su actual trabajo?",
+    "type": "category",
+    "survey_type": "titulados",
+    "options": [
+      {
+        "code": "desarrollo",
+        "label": "Desarrollo"
+      },
+      {
+        "code": "ejecutivo",
+        "label": "Ejecutivo"
+      },
+      {
+        "code": "tecnico",
+        "label": "Técnico"
+      },
+      {
+        "code": "help_desk",
+        "label": "Help Desk"
+      }
+    ],
+    "aliases": [],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T43",
+    "name": "cargo_otro_texto",
+    "label": "Otro cargo (texto)",
+    "type": "text",
+    "survey_type": "titulados",
+    "options": [],
+    "aliases": [
+      "OTR@ CARGO:"
+    ],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T44",
+    "name": "pertinencia_puesto",
+    "label": "En su actual puesto de trabajo las labores que se encuentra desempeñando son pertinentes a su formación como Ingeniero de Sistemas.",
+    "type": "scale",
+    "survey_type": "titulados",
+    "options": [
+      {
+        "code": "totalmente_en_desacuerdo",
+        "label": "Totalmente en desacuerdo"
+      },
+      {
+        "code": "en_desacuerdo",
+        "label": "En desacuerdo"
+      },
+      {
+        "code": "de_acuerdo",
+        "label": "De acuerdo"
+      },
+      {
+        "code": "totalmente_de_acuerdo",
+        "label": "Totalmente de Acuerdo"
+      }
+    ],
+    "aliases": [],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T45",
+    "name": "antiguedad_trabajo",
+    "label": "¿Qué antigüedad tiene en su actual trabajo?",
+    "type": "range",
+    "survey_type": "titulados",
+    "options": [
+      {
+        "code": "menos_de_1_ano",
+        "label": "Menos de 1 año"
+      },
+      {
+        "code": "entre_1_a_2_anos",
+        "label": "Entre 1 a 2 años"
+      },
+      {
+        "code": "entre_2_a_5_anos",
+        "label": "Entre 2 a 5 años"
+      },
+      {
+        "code": "entre_5_a_8_anos",
+        "label": "Entre 5 a 8 años"
+      },
+      {
+        "code": "entre_8_a_11_anos",
+        "label": "Entre 8 a 11 años"
+      },
+      {
+        "code": "entre_11_a_15_anos",
+        "label": "Entre 11 a 15 años"
+      },
+      {
+        "code": "entre_15_a_20_anos",
+        "label": "Entre 15 a 20 años"
+      },
+      {
+        "code": "entre_20_a_25_anos",
+        "label": "Entre 20 a 25 años"
+      },
+      {
+        "code": "mas_de_25_anos",
+        "label": "Más de 25 años"
+      }
+    ],
+    "aliases": [],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T46",
+    "name": "medio_obtencion_trabajo",
+    "label": "¿A través de qué medio obtuvo el trabajo que actualmente desempeña?",
+    "type": "category",
+    "survey_type": "titulados",
+    "options": [
+      {
+        "code": "postulacion_competitiva_convocatorias_publicas_y_privadas",
+        "label": "Postulación competitiva (convocatorias públicas y privadas)"
+      },
+      {
+        "code": "recomendacion_de_terceros",
+        "label": "Recomendación de terceros"
+      },
+      {
+        "code": "internet_y_redes_sociales",
+        "label": "Internet y redes sociales"
+      },
+      {
+        "code": "medios_escritos_o_audiovisuales",
+        "label": "Medios escritos o audiovisuales"
+      },
+      {
+        "code": "otros",
+        "label": "Otros"
+      }
+    ],
+    "aliases": [],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T47",
+    "name": "remuneracion_mensual",
+    "label": "Señale la remuneración promedio mensual que está percibiendo en su actual trabajo.",
+    "type": "range",
+    "survey_type": "titulados",
+    "options": [
+      {
+        "code": "menor_a_bs_2500",
+        "label": "Menor a Bs. 2500"
+      },
+      {
+        "code": "entre_bs_2_500_bs_3_500",
+        "label": "Entre Bs. 2.500 - Bs. 3.500"
+      },
+      {
+        "code": "entre_bs_3_501_bs_5_000",
+        "label": "Entre Bs. 3.501 - Bs. 5.000"
+      },
+      {
+        "code": "entre_bs_5_001_bs_7_000",
+        "label": "Entre Bs. 5.001 - Bs. 7.000"
+      },
+      {
+        "code": "entre_bs_7_001_bs_10_000",
+        "label": "Entre Bs. 7.001 - Bs. 10.000"
+      },
+      {
+        "code": "mas_de_bs_10_000",
+        "label": "Más de Bs. 10.000"
+      }
+    ],
+    "aliases": [],
+    "uncertain_unit": false
+  },
+  {
     "id": "T15",
     "name": "emprendimiento_origen",
     "label": "¿Cuál es el origen del desarrollo de su propio emprendimiento?",
@@ -465,6 +814,64 @@
     "id": "T20",
     "name": "trabajo_actual_primer_empleo",
     "label": "¿El trabajo que ejerce actualmente es su primer empleo?",
+    "type": "boolean",
+    "survey_type": "titulados",
+    "options": [
+      {
+        "code": "si",
+        "label": "Sí"
+      },
+      {
+        "code": "no",
+        "label": "No"
+      }
+    ],
+    "aliases": [],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T48",
+    "name": "razon_no_trabaja_area",
+    "label": "Indique cuál es la razón por la que actualmente no trabaja en un empleo relacionado con su formación como Ingeniero de Sistemas",
+    "type": "category",
+    "survey_type": "titulados",
+    "options": [
+      {
+        "code": "demanda_laboral_inexistente",
+        "label": "Demanda laboral inexistente."
+      },
+      {
+        "code": "incumplimiento_de_requisitos_de_experiencia_previa",
+        "label": "Incumplimiento de requisitos de experiencia previa."
+      },
+      {
+        "code": "incumplimiento_de_requisitos_en_habilidades_especificas_idiomas_softwares_etc",
+        "label": "Incumplimiento de requisitos en habilidades específicas (idiomas, softwares, etc)."
+      },
+      {
+        "code": "habilidades_deficientes_en_las_entrevistas",
+        "label": "Habilidades deficientes en las entrevistas."
+      },
+      {
+        "code": "red_de_contactos_limitada",
+        "label": "Red de contactos limitada."
+      },
+      {
+        "code": "ofertas_laborales_con_remuneracion_muy_bajas",
+        "label": "Ofertas laborales con remuneración muy bajas."
+      },
+      {
+        "code": "otro",
+        "label": "Otro"
+      }
+    ],
+    "aliases": [],
+    "uncertain_unit": false
+  },
+  {
+    "id": "T49",
+    "name": "trabajo_antes",
+    "label": "Si bien actualmente no trabaja, ¿Ha tenido algún trabajo antes?",
     "type": "boolean",
     "survey_type": "titulados",
     "options": [
