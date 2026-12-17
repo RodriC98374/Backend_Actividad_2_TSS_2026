@@ -12,7 +12,13 @@ class Normalizer
     public const RANGES = ['T12' => [0, 50]];
 
     // Pregunta => pregunta de Sí/No que debe ser "Sí" para que corresponda responderla.
-    public const BOOLEAN_SKIPS = ['T04' => 'T03', 'T05' => 'T03', 'T06' => 'T03', 'T07' => 'T03', 'T09' => 'T08', 'T10' => 'T08', 'T11' => 'T08', 'T32' => 'T31', 'T33' => 'T31', 'T34' => 'T31'];
+    // T11 (opinión sobre el posgrado de la FCyT) la responden todos: no depende de T08.
+    public const BOOLEAN_SKIPS = ['T04' => 'T03', 'T05' => 'T03', 'T06' => 'T03', 'T07' => 'T03', 'T09' => 'T08', 'T10' => 'T08', 'T32' => 'T31', 'T33' => 'T31', 'T34' => 'T31'];
+
+    // Preguntas en años que en los formularios de origen se escribieron como texto («2 años», «Dos años»).
+    public const YEARS_AS_TEXT = ['T12'];
+
+    private const NUMBER_WORDS = ['cero' => 0, 'un' => 1, 'uno' => 1, 'dos' => 2, 'tres' => 3, 'cuatro' => 4, 'cinco' => 5, 'seis' => 6, 'siete' => 7, 'ocho' => 8, 'nueve' => 9, 'diez' => 10, 'once' => 11, 'doce' => 12, 'trece' => 13, 'catorce' => 14, 'quince' => 15, 'dieciseis' => 16, 'diecisiete' => 17, 'dieciocho' => 18, 'diecinueve' => 19, 'veinte' => 20];
 
     // Pregunta => situaciones laborales (T14) en las que corresponde responderla.
     public const WORK_SKIPS = ['T15' => ['emprendimiento_tiempo_completo'], 'T16' => ['emprendimiento_tiempo_completo'], 'T17' => ['emprendimiento_tiempo_completo'], 'T18' => ['emprendimiento_tiempo_completo'], 'T19' => ['emprendimiento_tiempo_completo'], 'T20' => ['organizacion', 'emprendimiento_tiempo_completo']];
@@ -52,6 +58,10 @@ class Normalizer
                 }
                 break;
             case 'number':
+                if (in_array($f['id'], self::YEARS_AS_TEXT, true) && is_string($v) && ($years = $this->yearsFromText($v)) !== null) {
+                    $v = $years;
+                    $answer['provenance']['rule_codes'][] = 'years_text_to_number';
+                }
                 if (is_bool($v) || ! is_scalar($v) || ! preg_match('/^\d+(?:\.\d+)?$/D', trim((string) $v))) {
                     $valid = false;
                 } else {
@@ -133,6 +143,20 @@ class Normalizer
         }
 
         return $answers;
+    }
+
+    /** «2 años», «2 anios», «Dos años», «1 año» → número de años; cualquier otra cosa queda como está. */
+    private function yearsFromText(string $text): ?string
+    {
+        $t = Catalog::compare($text);
+        if (! preg_match('/^(\d+(?:[.,]\d+)?|[a-z]+)\s*(?:anos?|anios?)$/', $t, $m)) {
+            return null;
+        }
+        if (is_numeric(str_replace(',', '.', $m[1]))) {
+            return str_replace(',', '.', $m[1]);
+        }
+
+        return isset(self::NUMBER_WORDS[$m[1]]) ? (string) self::NUMBER_WORDS[$m[1]] : null;
     }
 
     /** Indica si un valor numérico legible queda fuera del rango posible de la pregunta. */

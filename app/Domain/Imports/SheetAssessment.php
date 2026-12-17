@@ -90,24 +90,69 @@ class SheetAssessment
         return ['sheet_id' => $sheet->id, 'survey_type' => $survey, 'survey_suggestions' => $surveySuggestions, 'dictionary_version' => $sheet->dictionary_version, 'requires_confirmation' => true, 'header_rows_scanned' => $scanned, 'header_candidates' => array_slice($candidates, 0, 5), 'selected_header_row' => $headerRow, 'profiled_rows' => $profiled, 'columns' => $columns];
     }
 
+    // Títulos más cortos que esto no se comparan por su comienzo: serían ambiguos.
+    private const MIN_PREFIX = 60;
+
     private function headers(array $cells, array $fields): array
     {
-        return array_map(function ($cell) use ($fields) {
+        $position = array_flip(array_column($fields, 'id'));
+        $headers = array_map(function ($cell) use ($fields) {
             $header = $cell['value'] === null ? null : (string) $cell['value'];
             // A calculated value is never used to infer a question identifier.
             $normalized = $cell['type'] === 'string' ? $this->normalize($header ?? '') : '';
-            $matches = [];
-            $multiple = false;
-            foreach ($fields as $field) {
-                $names = array_map($this->normalize(...), [$field['id'], $field['name'], $field['label'], ...($field['aliases'] ?? [])]);
-                if ($normalized !== '' && in_array($normalized, $names, true)) {
-                    $matches[] = $field['id'];
-                    $multiple = $multiple || $field['type'] === 'multiselect';
+            $matches = $normalized === '' ? [] : $this->candidates($normalized, $fields);
+
+            return ['column_index' => $cell['column_index'], 'header' => $header, 'field_candidates' => $matches];
+        }, $cells);
+        // Encabezados repetidos («Otra asignatura:», «Otra asignatura:1»): la pregunta que sigue
+        // en el cuestionario a la reconocida en la columna anterior.
+        $previous = null;
+        foreach ($headers as &$h) {
+            if (count($h['field_candidates']) > 1 && $previous !== null) {
+                $next = array_values(array_filter($h['field_candidates'], fn ($id) => $position[$id] === $position[$previous] + 1));
+                if (count($next) === 1) {
+                    $h['field_candidates'] = $next;
                 }
             }
+            if (count($h['field_candidates']) === 1) {
+                $previous = $h['field_candidates'][0];
+            }
+        }
+        unset($h);
+        $types = array_column($fields, 'type', 'id');
 
-            return ['column_index' => $cell['column_index'], 'header' => $header, 'field_candidates' => $matches, 'requires_multiselect_rule' => $multiple];
-        }, $cells);
+        return array_map(fn ($h) => $h + ['requires_multiselect_rule' => (bool) array_filter($h['field_candidates'], fn ($id) => $types[$id] === 'multiselect')], $headers);
+    }
+
+    /**
+     * Preguntas que corresponden a un encabezado: nombre exacto o alias; si no hay, el título
+     * cortado por la herramienta de formularios (Microsoft Forms corta los títulos largos) o el
+     * título sin la nota entre corchetes ni el número que la herramienta agrega a los repetidos.
+     */
+    private function candidates(string $normalized, array $fields): array
+    {
+        $exact = [];
+        foreach ($fields as $field) {
+            $names = array_map($this->normalize(...), [$field['id'], $field['name'], $field['label'], ...($field['aliases'] ?? [])]);
+            if (in_array($normalized, $names, true)) {
+                $exact[] = $field['id'];
+            }
+        }
+        if ($exact) {
+            return $exact;
+        }
+        $loose = [];
+        $withoutSuffix = preg_replace('/ \d+$/', '', $normalized);
+        foreach ($fields as $field) {
+            $label = $this->normalize($field['label']);
+            $truncated = strlen($normalized) >= self::MIN_PREFIX && str_starts_with($label, $normalized);
+            $bare = $this->normalize(preg_replace('/\[[^\]]*\]/u', '', $field['label']));
+            if ($truncated || ($bare !== $label && $bare === $withoutSuffix)) {
+                $loose[] = $field['id'];
+            }
+        }
+
+        return $loose;
     }
 
     private function normalize(string $value): string

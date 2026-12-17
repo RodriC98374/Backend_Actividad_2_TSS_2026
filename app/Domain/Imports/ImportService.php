@@ -292,7 +292,7 @@ class ImportService
                         if ($field['type'] === 'multiselect' && $columns) {
                             $rule = $rules[$field['id']];
                             if ($rule['representation'] === 'delimited_cell') {
-                                $original = $original === null || trim((string) $original) === '' ? null : array_map('trim', explode($rule['delimiter'], (string) $original));
+                                $original = $original === null || trim((string) $original) === '' ? null : self::splitSelections((string) $original, $rule['delimiter']);
                             } else {
                                 $original = [];
                                 $unknown = false;
@@ -453,5 +453,38 @@ class ImportService
 
             return $result;
         }, 3);
+    }
+
+    /**
+     * Separa las opciones de una celda de selección múltiple.
+     * - No corta dentro de paréntesis: Google Forms une con comas opciones que también tienen comas
+     *   («Técnico (desarrollo, redes), Analista (sistemas, datos)»).
+     * - Descarta vacíos: Microsoft Forms termina cada celda con el separador («A;B;»).
+     */
+    public static function splitSelections(string $cell, string $delimiter): array
+    {
+        $items = [];
+        $current = '';
+        $depth = 0;
+        $length = strlen($delimiter);
+        for ($i = 0, $n = strlen($cell); $i < $n; $i++) {
+            $char = $cell[$i];
+            if ($char === '(') {
+                $depth++;
+            } elseif ($char === ')' && $depth > 0) {
+                $depth--;
+            }
+            if ($depth === 0 && $length > 0 && substr($cell, $i, $length) === $delimiter) {
+                $items[] = $current;
+                $current = '';
+                $i += $length - 1;
+
+                continue;
+            }
+            $current .= $char;
+        }
+        $items[] = $current;
+
+        return array_values(array_filter(array_map('trim', $items), fn ($item) => $item !== ''));
     }
 }
