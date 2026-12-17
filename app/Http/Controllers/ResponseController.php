@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Domain\Catalog\Catalog;
 use App\Domain\Surveys\Analytics;
+use App\Domain\Surveys\Duplicates;
 use App\Domain\Surveys\Normalizer;
 use App\Domain\Surveys\ResponseWriter;
 use App\Models\ChangeLog;
@@ -41,6 +42,13 @@ class ResponseController extends Controller
     public function history(Request $r, SurveyResponse $response)
     {
         return Api::page(ChangeLog::where('response_id', $response->id)->orderByDesc('id'), $r);
+    }
+
+    public function duplicates(Request $r, Dataset $dataset, Duplicates $duplicates)
+    {
+        $v = $r->validate(['survey_type' => 'required|in:titulados,empleadores']);
+
+        return Api::data(['survey_type' => $v['survey_type'], 'groups' => $duplicates->groups($dataset->id, $v['survey_type'])]);
     }
 
     public function update(Request $r, SurveyResponse $response, Catalog $catalog, Normalizer $normalizer, ResponseWriter $writer)

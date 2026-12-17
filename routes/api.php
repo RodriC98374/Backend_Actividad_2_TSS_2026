@@ -61,6 +61,7 @@ Route::prefix('v1')->group(function () {
         Route::post('imports/{import}/row-decisions', [ImportController::class, 'decisions']);
         Route::post('imports/{import}/commit', [ImportController::class, 'commit']);
         Route::get('datasets/{dataset}/responses', [ResponseController::class, 'index']);
+        Route::get('datasets/{dataset}/duplicates', [ResponseController::class, 'duplicates']);
         Route::get('responses/{response}', [ResponseController::class, 'show']);
         Route::patch('responses/{response}', [ResponseController::class, 'update']);
         Route::get('responses/{response}/contacts', [ResponseController::class, 'contacts']);
