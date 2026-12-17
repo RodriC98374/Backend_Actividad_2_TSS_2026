@@ -52,6 +52,8 @@ Route::prefix('v1')->group(function () {
         Route::get('imports/{import}/sheets/{sheet}/assessment', [ImportController::class, 'assessment']);
         Route::put('imports/{import}/sheets/{sheet}', [ImportController::class, 'configure']);
         Route::post('imports/{import}/validate', [ImportController::class, 'validateImport']);
+        Route::get('imports/{import}/value-mappings', [ImportController::class, 'valueMappings']);
+        Route::put('imports/{import}/value-mappings', [ImportController::class, 'saveValueMappings']);
         Route::get('imports/{import}/validations/{validation}/rows', [ImportController::class, 'prepared']);
         Route::get('imports/{import}/issues', [ImportController::class, 'issues']);
         Route::get('imports/{import}/review-summary', [ImportReviewController::class, 'summary']);

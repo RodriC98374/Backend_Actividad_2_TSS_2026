@@ -26,7 +26,84 @@ use Illuminate\Support\Str;
 
 class ImportService
 {
+    // Tipos de pregunta cuyas respuestas pueden asignarse a una opción del catálogo.
+    public const MAPPABLE = ['boolean', 'category', 'range', 'scale', 'multiselect'];
+
     public function __construct(private Catalog $catalog, private WorkbookReader $reader, private Normalizer $normalizer, private ResponseWriter $writer) {}
+
+    public static function mappingKey(string $survey, string $field, string $value): string
+    {
+        return $survey.'|'.$field.'|'.Catalog::compare($value);
+    }
+
+    public static function optionsFor(array $field): array
+    {
+        $options = array_map(fn ($o) => ['code' => (string) $o['code'], 'label' => $o['label']], $field['options'] ?? []);
+
+        return $options ?: ($field['type'] === 'boolean' ? [['code' => 'si', 'label' => 'Sí'], ['code' => 'no', 'label' => 'No']] : []);
+    }
+
+    /** Respuestas que no se reconocieron en la última revisión, con la asignación sugerida por archivos anteriores. */
+    public function valueMappings(SurveyImport $import): array
+    {
+        $run = ValidationRun::where('import_id', $import->id)->where('status', 'completed')->orderByDesc('started_at')->first();
+        $learned = [];
+        foreach (SurveyImport::where('status', 'committed')->where('dictionary_version', $import->dictionary_version)->where('id', '!=', $import->id)->orderBy('committed_at')->get() as $previous) {
+            foreach ($previous->value_mappings ?? [] as $m) {
+                $learned[self::mappingKey($m['survey_type'], $m['field_id'], $m['value'])] = $m['option_code'];
+            }
+        }
+        $pending = [];
+        if ($run) {
+            $issues = QualityIssue::where('quality_issues.validation_run_id', $run->id)->where('quality_issues.code', 'invalid_value')
+                ->join('raw_rows', 'raw_rows.id', '=', 'quality_issues.raw_row_id')->join('import_sheets', 'import_sheets.id', '=', 'raw_rows.import_sheet_id')
+                ->select('quality_issues.field_id', 'quality_issues.context', 'quality_issues.raw_row_id', 'import_sheets.survey_type')->cursor();
+            foreach ($issues as $issue) {
+                foreach ($issue->context['unrecognized'] ?? [] as $value) {
+                    $key = self::mappingKey($issue->survey_type, $issue->field_id, $value);
+                    $pending[$key] ??= ['survey_type' => $issue->survey_type, 'field_id' => $issue->field_id, 'value' => $value, 'occurrences' => 0];
+                    $pending[$key]['occurrences']++;
+                }
+            }
+        }
+        $describe = function (array $item) use ($import, $learned) {
+            $field = $this->catalog->field($item['survey_type'], $item['field_id'], $import->dictionary_version);
+
+            return $item + ['field_label' => $field['label'], 'options' => self::optionsFor($field), 'suggested_option_code' => $learned[self::mappingKey($item['survey_type'], $item['field_id'], $item['value'])] ?? null];
+        };
+        $pending = array_values($pending);
+        usort($pending, fn ($a, $b) => [$a['field_id'], -$a['occurrences']] <=> [$b['field_id'], -$b['occurrences']]);
+
+        return [
+            'validation_run_id' => $run?->id,
+            'is_current' => $run !== null && $run->configuration_revision === $import->configuration_revision,
+            'pending' => array_map($describe, $pending),
+            'assigned' => array_map($describe, $import->value_mappings ?? []),
+        ];
+    }
+
+    public function saveValueMappings(SurveyImport $import, array $data): array
+    {
+        return DB::transaction(function () use ($import, $data) {
+            $locked = SurveyImport::lockForUpdate()->findOrFail($import->id);
+            $this->editable($locked);
+            Api::revision($locked->configuration_revision, $data['expected_configuration_revision']);
+            $mappings = [];
+            foreach ($data['mappings'] as $m) {
+                $field = $this->catalog->field($m['survey_type'], $m['field_id'], $locked->dictionary_version);
+                if (! in_array($field['type'], self::MAPPABLE, true)) {
+                    throw new ApiProblem('field_not_mappable', 'Solo las preguntas con opciones admiten asignación de respuestas.');
+                }
+                if (! in_array($m['option_code'], array_column(self::optionsFor($field), 'code'), true)) {
+                    throw new ApiProblem('unknown_option', 'La opción no pertenece a la pregunta.');
+                }
+                $mappings[self::mappingKey($m['survey_type'], $m['field_id'], $m['value'])] = ['survey_type' => $m['survey_type'], 'field_id' => $m['field_id'], 'value' => trim($m['value']), 'option_code' => $m['option_code']];
+            }
+            $locked->update(['value_mappings' => array_values($mappings), 'configuration_revision' => $locked->configuration_revision + 1, 'status' => 'configured']);
+
+            return ['configuration_revision' => $locked->configuration_revision, 'assigned' => count($mappings), 'requires_validation' => true];
+        });
+    }
 
     public static function counts(): array
     {
@@ -187,6 +264,10 @@ class ImportService
             }
             $run = ValidationRun::create(['import_id' => $import->id, 'configuration_revision' => $revision, 'dictionary_version' => $locked->dictionary_version, 'normalization_version' => Normalizer::VERSION, 'configuration_snapshot' => $sheets->toArray(), 'status' => 'running', 'started_at' => now()]);
             $counts = self::counts();
+            $valueMap = [];
+            foreach ($locked->value_mappings ?? [] as $m) {
+                $valueMap[self::mappingKey($m['survey_type'], $m['field_id'], $m['value'])] = $m['option_code'];
+            }
             foreach ($sheets as $sheet) {
                 $r = $sheet->data_region;
                 $rows = RawRow::where('import_sheet_id', $sheet->id)->whereBetween('row_number', [$r['first_data_row'], $r['last_data_row'] ?? $sheet->row_count])->orderBy('row_number')->cursor();
@@ -230,7 +311,20 @@ class ImportService
                                 }
                             }
                         }
+                        $mapped = false;
+                        if (in_array($field['type'], self::MAPPABLE, true) && $original !== null) {
+                            $assign = function ($value) use ($sheet, $field, $valueMap, &$mapped) {
+                                $code = is_scalar($value) && ! is_bool($value) ? ($valueMap[self::mappingKey($sheet->survey_type, $field['id'], (string) $value)] ?? null) : null;
+                                $mapped = $mapped || $code !== null;
+
+                                return $code ?? $value;
+                            };
+                            $original = is_array($original) ? array_map($assign, $original) : $assign($original);
+                        }
                         $answer = $this->normalizer->field($field, $original, count($columns) > 0, $columns);
+                        if ($mapped) {
+                            $answer['provenance']['rule_codes'][] = 'value_mapping';
+                        }
                         foreach ($columns as $index) {
                             if ($cells->get($index)['pdf_text_clipped'] ?? false) {
                                 $answer['state'] = 'indeterminada';
@@ -244,7 +338,15 @@ class ImportService
                             }
                         }
                         if ($answer['state'] === 'invalida') {
-                            $issues[] = [$field['id'], 'invalid_value', 'Valor fuera del dominio o formato interpretable.'];
+                            $unrecognized = [];
+                            if (in_array($field['type'], self::MAPPABLE, true)) {
+                                foreach (is_array($original) ? $original : [$original] as $value) {
+                                    if (is_scalar($value) && ! is_bool($value) && $value !== '__uninterpretable_selection__' && trim((string) $value) !== '' && ($field['type'] === 'boolean' ? $this->normalizer->field($field, $value)['state'] !== 'respondida' : $this->normalizer->option($field, $value) === null)) {
+                                        $unrecognized[] = mb_substr(trim((string) $value), 0, 500);
+                                    }
+                                }
+                            }
+                            $issues[] = [$field['id'], 'invalid_value', 'Valor fuera del dominio o formato interpretable.', $unrecognized ? ['unrecognized' => array_values(array_unique($unrecognized))] : []];
                         }
                         if ($answer['state'] === 'respondida') {
                             if ($field['type'] !== 'contact') {
@@ -266,8 +368,9 @@ class ImportService
                     PreparedRow::create(['validation_run_id' => $run->id, 'raw_row_id' => $raw->id, 'prepared_fields' => array_values($answers), 'prepared_contacts' => [], 'proposed_inclusion' => $included, 'exclusion_reason' => $reason, 'effective_decision' => $decision?->toArray()]);
                     $counts['prepared_rows']++;
                     $counts[$included ? 'included_rows' : 'excluded_rows']++;
-                    foreach ($issues as [$fieldId,$code,$message]) {
-                        QualityIssue::create(['import_id' => $import->id, 'validation_run_id' => $run->id, 'raw_row_id' => $raw->id, 'field_id' => $fieldId, 'code' => $code, 'severity' => 'warning', 'message' => $message]);
+                    foreach ($issues as $issue) {
+                        [$fieldId, $code, $message] = $issue;
+                        QualityIssue::create(['import_id' => $import->id, 'validation_run_id' => $run->id, 'raw_row_id' => $raw->id, 'field_id' => $fieldId, 'code' => $code, 'severity' => 'warning', 'message' => $message, 'context' => $issue[3] ?? []]);
                         $counts['warning_issues']++;
                     }
                 }

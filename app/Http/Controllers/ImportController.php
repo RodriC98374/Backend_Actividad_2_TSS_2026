@@ -68,6 +68,21 @@ class ImportController extends Controller
         return Api::data($this->service->configure($import, $this->service->sheet($import, $sheet), $v));
     }
 
+    public function valueMappings(Request $r, SurveyImport $import)
+    {
+        Api::imports($r);
+
+        return Api::data($this->service->valueMappings($import));
+    }
+
+    public function saveValueMappings(Request $r, SurveyImport $import)
+    {
+        Api::imports($r);
+        $v = $r->validate(['expected_configuration_revision' => 'required|integer|min:1', 'mappings' => 'present|array|max:2000', 'mappings.*.survey_type' => 'required|in:titulados,empleadores', 'mappings.*.field_id' => 'required|string|max:64', 'mappings.*.value' => 'required|string|max:500', 'mappings.*.option_code' => 'required|string|max:200']);
+
+        return Api::data($this->service->saveValueMappings($import, $v));
+    }
+
     public function validateImport(Request $r, SurveyImport $import)
     {
         $v = $r->validate(['expected_configuration_revision' => 'required|integer|min:1']);

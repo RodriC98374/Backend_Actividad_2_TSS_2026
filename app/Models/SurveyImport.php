@@ -8,10 +8,10 @@ class SurveyImport extends UuidEntity
 
     public $timestamps = true;
 
-    protected $hidden = ['storage_path', 'storage_disk'];
+    protected $hidden = ['storage_path', 'storage_disk', 'value_mappings'];
 
     protected function casts(): array
     {
-        return ['counts' => 'array', 'configuration_revision' => 'integer', 'committed_at' => 'datetime'];
+        return ['counts' => 'array', 'configuration_revision' => 'integer', 'committed_at' => 'datetime', 'value_mappings' => 'array'];
     }
 }
