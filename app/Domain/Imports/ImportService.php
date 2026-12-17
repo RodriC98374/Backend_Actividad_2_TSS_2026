@@ -46,7 +46,7 @@ class ImportService
     /** Respuestas que no se reconocieron en la última revisión, con la asignación sugerida por archivos anteriores. */
     public function valueMappings(SurveyImport $import): array
     {
-        $run = ValidationRun::where('import_id', $import->id)->where('status', 'completed')->orderByDesc('started_at')->first();
+        $run = ValidationRun::where('import_id', $import->id)->where('status', 'completed')->orderByDesc('configuration_revision')->orderByDesc('started_at')->first();
         $learned = [];
         foreach (SurveyImport::where('status', 'committed')->where('dictionary_version', $import->dictionary_version)->where('id', '!=', $import->id)->orderBy('committed_at')->get() as $previous) {
             foreach ($previous->value_mappings ?? [] as $m) {
