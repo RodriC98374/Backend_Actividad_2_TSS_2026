@@ -8,6 +8,18 @@ class Normalizer
 {
     public const VERSION = 'normalization-v1';
 
+    // Límites de valores posibles; fuera de ellos la respuesta es inválida (por ejemplo, 80 años de vida profesional).
+    public const RANGES = ['T12' => [0, 50]];
+
+    // Pregunta => pregunta de Sí/No que debe ser "Sí" para que corresponda responderla.
+    public const BOOLEAN_SKIPS = ['T04' => 'T03', 'T05' => 'T03', 'T06' => 'T03', 'T07' => 'T03', 'T09' => 'T08', 'T10' => 'T08', 'T11' => 'T08', 'T32' => 'T31', 'T33' => 'T31', 'T34' => 'T31'];
+
+    // Pregunta => situaciones laborales (T14) en las que corresponde responderla.
+    public const WORK_SKIPS = ['T15' => ['emprendimiento_tiempo_completo'], 'T16' => ['emprendimiento_tiempo_completo'], 'T17' => ['emprendimiento_tiempo_completo'], 'T18' => ['emprendimiento_tiempo_completo'], 'T19' => ['emprendimiento_tiempo_completo'], 'T20' => ['organizacion', 'emprendimiento_tiempo_completo']];
+
+    // Preguntas obligatorias según la situación laboral (T14).
+    public const WORK_REQUIRED = ['T21' => ['organizacion']];
+
     public function field(array $field, mixed $original, bool $available = true, array $columns = []): array
     {
         $answer = ['field_id' => $field['id'], 'state' => 'respondida', 'value' => null, 'provenance' => ['column_indices' => $columns, 'rule_codes' => [self::VERSION]]];
@@ -45,6 +57,10 @@ class Normalizer
                 } else {
                     $value = (float) $v;
                     $valid = is_finite($value) && $value >= 0;
+                }
+                if ($valid && isset(self::RANGES[$f['id']])) {
+                    [$min, $max] = self::RANGES[$f['id']];
+                    $valid = $value >= $min && $value <= $max;
                 }
                 if (in_array($f['id'], ['X01', 'X02']) && $valid) {
                     $valid = floor($value) === $value && $value >= 1900 && $value <= (int) date('Y');
@@ -110,18 +126,68 @@ class Normalizer
 
     public function conditional(array $answers): array
     {
-        $conditions = ['T04' => 'T03', 'T05' => 'T03', 'T06' => 'T03', 'T07' => 'T03', 'T09' => 'T08', 'T10' => 'T08', 'T11' => 'T08', 'T32' => 'T31', 'T33' => 'T31', 'T34' => 'T31'];
-        foreach ($conditions as $child => $parent) {
-            if (isset($answers[$child]) && $answers[$child]['state'] === 'sin_respuesta' && ($answers[$parent]['value'] ?? null) !== true) {
-                $answers[$child]['state'] = 'indeterminada';
-            }
-        }
-        foreach (['T15', 'T16', 'T17', 'T18', 'T19'] as $child) {
-            if (isset($answers[$child]) && $answers[$child]['state'] === 'sin_respuesta' && ($answers['T14']['value'] ?? null) !== 'emprendimiento_tiempo_completo') {
-                $answers[$child]['state'] = 'indeterminada';
+        foreach ($answers as $id => $answer) {
+            if ($answer['state'] === 'sin_respuesta' && ! $this->applies($id, $answers)) {
+                $answers[$id]['state'] = 'indeterminada';
             }
         }
 
         return $answers;
+    }
+
+    /** Indica si un valor numérico legible queda fuera del rango posible de la pregunta. */
+    public function outOfRange(array $f, mixed $v): bool
+    {
+        if (! isset(self::RANGES[$f['id']]) || is_bool($v) || ! is_scalar($v) || ! preg_match('/^\d+(?:\.\d+)?$/D', trim((string) $v))) {
+            return false;
+        }
+        [$min, $max] = self::RANGES[$f['id']];
+
+        return (float) $v < $min || (float) $v > $max;
+    }
+
+    public function rangeMessage(string $id): string
+    {
+        [$min, $max] = self::RANGES[$id];
+
+        return "Valor imposible: se admite de {$min} a {$max}.";
+    }
+
+    /**
+     * Respuestas que contradicen los saltos del cuestionario o faltan según la situación laboral.
+     * Solo informa; no cambia ni borra respuestas.
+     *
+     * @return list<array{0: string, 1: string, 2: string}>
+     */
+    public function consistency(array $answers): array
+    {
+        $issues = [];
+        foreach ($answers as $id => $answer) {
+            $parent = self::BOOLEAN_SKIPS[$id] ?? (isset(self::WORK_SKIPS[$id]) ? 'T14' : null);
+            // Solo se marca si la pregunta que decide el salto fue respondida: sin ella no se sabe.
+            if ($parent && $answer['state'] === 'respondida' && ($answers[$parent]['state'] ?? null) === 'respondida' && ! $this->applies($id, $answers)) {
+                $issues[] = [$id, 'skip_violation', "Respondida aunque, según {$parent}, debía saltarse."];
+            }
+        }
+        $work = $answers['T14']['value'] ?? null;
+        foreach (self::WORK_REQUIRED as $id => $situations) {
+            if (isset($answers[$id]) && in_array($work, $situations, true) && $answers[$id]['state'] !== 'respondida') {
+                $issues[] = [$id, 'required_missing', 'Sin respuesta, aunque es obligatoria para quien trabaja en una organización (T14).'];
+            }
+        }
+
+        return $issues;
+    }
+
+    private function applies(string $id, array $answers): bool
+    {
+        if (isset(self::BOOLEAN_SKIPS[$id])) {
+            return ($answers[self::BOOLEAN_SKIPS[$id]]['value'] ?? null) === true;
+        }
+        if (isset(self::WORK_SKIPS[$id])) {
+            return in_array($answers['T14']['value'] ?? null, self::WORK_SKIPS[$id], true);
+        }
+
+        return true;
     }
 }

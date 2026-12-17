@@ -107,7 +107,7 @@ class CaptureController extends Controller
                 $a = $normalizer->field($f, $v['answers'][$f['id']] ?? null);
                 $answers[$f['id']] = $a;
                 if ($a['state'] === 'invalida') {
-                    $errors['answers.'.$f['id']] = ['Valor no admitido.'];
+                    $errors['answers.'.$f['id']] = [$normalizer->outOfRange($f, $v['answers'][$f['id']] ?? null) ? $normalizer->rangeMessage($f['id']) : 'Valor no admitido.'];
                 }
             }
             foreach (self::REQUIRED_FIELDS[$i->survey_type] as $id) {
@@ -126,6 +126,9 @@ class CaptureController extends Controller
                     if ($answers[$id]['value'] !== null && $answers['T31']['value'] !== true) {
                         $errors['answers.'.$id] = ['Se requiere consentimiento de contacto en T31.'];
                     }
+                }
+                foreach ($normalizer->consistency($answers) as [$id, $code, $message]) {
+                    $errors['answers.'.$id] ??= [in_array($id, ['T32', 'T33', 'T34'], true) ? 'Se requiere consentimiento de contacto en T31.' : $message];
                 }
             }
             if ($errors) {

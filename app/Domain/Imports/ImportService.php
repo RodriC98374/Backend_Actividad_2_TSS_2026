@@ -346,7 +346,9 @@ class ImportService
                                     }
                                 }
                             }
-                            $issues[] = [$field['id'], 'invalid_value', 'Valor fuera del dominio o formato interpretable.', $unrecognized ? ['unrecognized' => array_values(array_unique($unrecognized))] : []];
+                            $issues[] = $this->normalizer->outOfRange($field, $original)
+                                ? [$field['id'], 'out_of_range', $this->normalizer->rangeMessage($field['id']), ['value' => $original]]
+                                : [$field['id'], 'invalid_value', 'Valor fuera del dominio o formato interpretable.', $unrecognized ? ['unrecognized' => array_values(array_unique($unrecognized))] : []];
                         }
                         if ($answer['state'] === 'respondida') {
                             if ($field['type'] !== 'contact') {
@@ -361,6 +363,7 @@ class ImportService
                         }
                         $answers[$field['id']] = $answer;
                     }
+                    array_push($issues, ...$this->normalizer->consistency($answers));
                     $answers = $this->normalizer->conditional($answers);
                     $decision = RowDecision::where('raw_row_id', $raw->id)->where('configuration_revision', '<=', $revision)->orderByDesc('configuration_revision')->first();
                     $included = $useful && $decision?->action !== 'exclude';

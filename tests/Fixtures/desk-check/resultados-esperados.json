@@ -301,8 +301,8 @@
           "value": true
         },
         "T12": {
-          "state": "respondida",
-          "value": 99
+          "state": "invalida",
+          "value": null
         },
         "X07": {
           "state": "respondida",

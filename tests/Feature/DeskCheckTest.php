@@ -165,7 +165,7 @@ class DeskCheckTest extends TestCase
             'multiselect_rules' => [['field_id' => 'X07', 'representation' => 'delimited_cell', 'column_index' => 4, 'delimiter' => ';']],
         ])->assertOk()->assertJsonPath('data.configuration_revision', 2);
         $oldRun = $this->postJson($path.'/validate', ['expected_configuration_revision' => 2])->assertOk()
-            ->assertJsonPath('data.counts.prepared_rows', 12)->assertJsonPath('data.counts.warning_issues', 3)->json('data.id');
+            ->assertJsonPath('data.counts.prepared_rows', 12)->assertJsonPath('data.counts.warning_issues', 4)->json('data.id');
         $prepared = $this->getJson($path.'/validations/'.$oldRun.'/rows')->assertOk()->json('data');
         $rawRows = RawRow::where('import_sheet_id', $sheet['id'])->get()->keyBy('id');
         $responsesByPerson = [];
