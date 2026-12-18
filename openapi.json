@@ -4504,7 +4504,7 @@
             }
           }
         },
-        "description": "X01, X03, X05, X06 y X07 obligatorios. X04 requerido si trabaja. X02 no puede preceder X01. Contactos exigen T31=true. Repetir exactamente la petición retorna el mismo resultado; cambiarla después del envío devuelve 409. No se admiten claves de preguntas desconocidas."
+        "description": "X01 obligatorio. X05-X07 (posgrado futuro) son opcionales: el formulario solo las muestra si T08=true. T21 requerido si trabaja en una organización. X02 no puede preceder X01. Contactos exigen T31=true. Repetir exactamente la petición retorna el mismo resultado; cambiarla después del envío devuelve 409. No se admiten claves de preguntas desconocidas."
       }
     },
     "/imports": {

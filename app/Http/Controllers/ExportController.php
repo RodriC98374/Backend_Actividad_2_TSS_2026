@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Domain\Catalog\Catalog;
 use App\Domain\Surveys\Analytics;
 use App\Domain\Surveys\Normalizer;
 use App\Models\DataExport;
@@ -11,13 +12,17 @@ use App\Support\ApiProblem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class ExportController extends Controller
 {
-    public function store(Request $r, Dataset $dataset, Analytics $analytics)
+    private const SURVEYS = ['titulados' => 'Titulados', 'empleadores' => 'Empleadores'];
+
+    public function store(Request $r, Dataset $dataset, Analytics $analytics, Catalog $catalog)
     {
         $v = $r->validate(['expected_data_version' => 'required|integer|min:0', 'format' => 'required|in:csv,xlsx', 'kind' => 'required|in:distribution,numeric-summary,crosstab', 'survey_type' => 'required|in:titulados,empleadores', 'field_id' => 'required|string', 'column_field_id' => 'required_if:kind,crosstab|string', 'filters' => 'sometimes|array']);
         [$export,$result] = DB::transaction(function () use ($r, $dataset, $analytics, $v) {
@@ -29,28 +34,23 @@ class ExportController extends Controller
             return [$export, $result];
         });
         try {
-            $rows = $result['items'] ?? $result['cells'] ?? [array_intersect_key($result, array_flip(['count', 'mean', 'min', 'max', 'sample_standard_deviation']))];
-            $meta = ['dataset_id' => $dataset->id, 'data_version' => $result['data_version'], 'denominator' => $result['denominator'], 'filters' => json_encode($result['filters'], JSON_UNESCAPED_UNICODE), 'rules_version' => Normalizer::VERSION];
-            $rows = array_map(fn ($row) => $row + $meta, $rows);
+            $table = $this->table($result, $v, $catalog);
             $path = 'exports/'.$export->id.'.'.$v['format'];
             Storage::disk('local')->makeDirectory('exports');
             $absolute = Storage::disk('local')->path($path);
             if ($v['format'] === 'csv') {
+                // Igual que «Descargar todas las preguntas»: punto y coma y coma decimal, como lo abre Excel en español.
                 $handle = fopen($absolute, 'wb');
                 fwrite($handle, "\xEF\xBB\xBF");
-                fputcsv($handle, array_keys($rows[0]), ',', '"', '');
-                foreach ($rows as $row) {
-                    fputcsv($handle, array_map(self::safeCsv(...), array_values($row)), ',', '"', '');
+                foreach ($table as $row) {
+                    fputcsv($handle, array_map(fn ($c) => is_float($c) ? str_replace('.', ',', (string) $c) : self::safeCsv($c), $row), ';', '"', '');
                 }fclose($handle);
             } else {
                 $book = new Spreadsheet;
-                $sheet = $book->getActiveSheet();
-                $all = [array_keys($rows[0]), ...array_map('array_values', $rows)];
-                foreach ($all as $ri => $row) {
-                    foreach ($row as $ci => $value) {
-                        $sheet->setCellValueExplicit([$ci + 1, $ri + 1], $value ?? '', is_int($value) || is_float($value) ? DataType::TYPE_NUMERIC : DataType::TYPE_STRING);
-                    }
-                }(new Xlsx($book))->save($absolute);
+                $this->writeSheet($book->getActiveSheet()->setTitle('Resultado'), $table);
+                $this->writeSheet($book->createSheet()->setTitle('Información'), [['Dato', 'Valor'], ...$this->information($dataset, $result, $v)]);
+                $book->setActiveSheetIndex(0);
+                (new Xlsx($book))->save($absolute);
                 $book->disconnectWorksheets();
             }
             $export->update(['status' => 'ready', 'storage_path' => $path]);
@@ -61,6 +61,79 @@ class ExportController extends Controller
         }
 
         return Api::data($export->fresh(), 201);
+    }
+
+    /** Filas del archivo con encabezados legibles: lo que se ve en pantalla, sin códigos internos. */
+    private function table(array $result, array $v, Catalog $catalog): array
+    {
+        $survey = self::SURVEYS[$v['survey_type']];
+        $question = $catalog->field($v['survey_type'], $v['field_id'])['label'];
+        $pct = fn ($p) => $p === null ? '' : (float) $p;
+        if ($v['kind'] === 'crosstab') {
+            $columnQuestion = $catalog->field($v['survey_type'], $v['column_field_id'])['label'];
+            $rowLabels = array_column($result['rows'], 'label', 'code');
+            $columnLabels = array_column($result['columns'], 'label', 'code');
+            $rows = [['Encuesta', 'Pregunta en filas', 'Respuesta en filas', 'Pregunta en columnas', 'Respuesta en columnas', 'Personas', 'Porcentaje', 'Personas con ambas respuestas']];
+            foreach ($result['cells'] as $c) {
+                $rows[] = [$survey, $question, $rowLabels[$c['row_code']] ?? $c['row_code'], $columnQuestion, $columnLabels[$c['column_code']] ?? $c['column_code'], $c['count'], $pct($c['percentage']), $result['denominator']];
+            }
+
+            return $rows;
+        }
+        if ($v['kind'] === 'numeric-summary') {
+            $num = fn ($x) => $x === null ? '' : (float) $x;
+
+            return [
+                ['Encuesta', 'Pregunta', 'Respuestas válidas', 'Promedio', 'Mínimo', 'Máximo', 'Desviación estándar', 'Total de participantes'],
+                [$survey, $question, $result['count'], $num($result['mean']), $num($result['min']), $num($result['max']), $num($result['sample_standard_deviation']), $result['total_responses']],
+            ];
+        }
+        $rows = [['Encuesta', 'Pregunta', 'Respuesta', 'Personas', 'Porcentaje', 'Respuestas válidas', 'Total de participantes']];
+        foreach ($result['items'] as $item) {
+            $rows[] = [$survey, $question, $item['label'], $item['count'], $pct($item['percentage']), $result['denominator'], $result['total_responses']];
+        }
+
+        return $rows;
+    }
+
+    /** Datos para rastrear el archivo: van en una hoja aparte para que el resultado quede limpio. */
+    private function information(Dataset $dataset, array $result, array $v): array
+    {
+        $notes = ($result['multiple_selection'] ?? false) ? [['Nota', 'Varias respuestas por persona: los porcentajes no suman 100.']] : [];
+
+        return [
+            ['Estudio', $dataset->name],
+            ['Encuesta', self::SURVEYS[$v['survey_type']]],
+            ['Código de la pregunta', $v['field_id'].(isset($v['column_field_id']) ? ' × '.$v['column_field_id'] : '')],
+            ['Base de los porcentajes', $v['kind'] === 'crosstab' ? 'Personas con ambas respuestas válidas' : 'Personas con respuesta válida'],
+            ['Filtros aplicados', $result['filters'] ? json_encode($result['filters'], JSON_UNESCAPED_UNICODE) : 'Ninguno'],
+            ['Generado', now()->timezone('America/La_Paz')->format('d/m/Y H:i')],
+            ['Identificador del estudio', $dataset->id],
+            ['Versión de los datos', $result['data_version']],
+            ['Versión de las reglas', Normalizer::VERSION],
+            ...$notes,
+        ];
+    }
+
+    private function writeSheet(Worksheet $sheet, array $rows): void
+    {
+        foreach ($rows as $ri => $row) {
+            foreach ($row as $ci => $value) {
+                $sheet->setCellValueExplicit([$ci + 1, $ri + 1], $value ?? '', is_int($value) || is_float($value) ? DataType::TYPE_NUMERIC : DataType::TYPE_STRING);
+                if (is_float($value)) {
+                    // Se guarda el valor exacto; solo se muestra con dos decimales.
+                    $sheet->getStyle([$ci + 1, $ri + 1])->getNumberFormat()->setFormatCode('0.00');
+                }
+            }
+        }
+        $last = Coordinate::stringFromColumnIndex(count($rows[0]));
+        $sheet->getStyle("A1:{$last}1")->getFont()->setBold(true);
+        $sheet->freezePane('A2');
+        foreach (range(1, count($rows[0])) as $ci) {
+            $longest = max(array_map(fn ($r) => mb_strlen((string) ($r[$ci - 1] ?? '')), $rows));
+            $sheet->getColumnDimensionByColumn($ci)->setWidth(min(60, max(10, $longest + 2)));
+        }
+        $sheet->getStyle("A1:{$last}".count($rows))->getAlignment()->setWrapText(true)->setVertical('top');
     }
 
     public static function safeCsv(mixed $v): mixed

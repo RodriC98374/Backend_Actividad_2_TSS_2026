@@ -18,7 +18,8 @@ class CaptureController extends Controller
     /** Los de empleadores son provisionales hasta revisar la encuesta oficial. */
     private const REQUIRED_FIELDS = [
         // X03 no: repetía la situación laboral de T14 y el formulario ya no la muestra.
-        'titulados' => ['X01', 'X05', 'X06', 'X07'],
+        // X05-X07 (posgrado futuro) no: solo corresponden a quien respondió Sí en T08; el formulario las salta.
+        'titulados' => ['X01'],
         'empleadores' => ['E01', 'E02', 'E03', 'E04'],
     ];
 

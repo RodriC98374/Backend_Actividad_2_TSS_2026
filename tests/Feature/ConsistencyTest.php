@@ -72,4 +72,13 @@ class ConsistencyTest extends TestCase
 
         $this->postJson('/api/v1/capture/submissions', ['consent' => true, 'answers' => $base + ['T12' => 50, 'T08' => false, 'T14' => 'organizacion', 'T21' => 'menos_de_1_mes', 'T36' => 'banca', 'T40' => ['desarrollo', 'computo']]])->assertCreated();
     }
+
+    public function test_capture_without_postgraduate_interest_does_not_require_future_postgraduate_answers(): void
+    {
+        $dataset = $this->postJson('/api/v1/datasets', ['name' => 'Sin posgrado'])->assertCreated()->json('data.id');
+        $inv = $this->postJson("/api/v1/datasets/$dataset/invitations", [])->assertCreated()->json('data');
+        $this->withHeader('Authorization', 'Bearer '.$inv['token']);
+        // Perfil «sin posgrado»: T08 = No; nivel, área y financiamiento futuros (X05-X07) quedan vacíos.
+        $this->postJson('/api/v1/capture/submissions', ['consent' => true, 'answers' => ['X01' => 2019, 'T03' => false, 'T08' => false, 'T14' => 'sin_trabajo']])->assertCreated();
+    }
 }

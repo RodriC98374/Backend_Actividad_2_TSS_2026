@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Catalog\Catalog;
 use App\Models\DataExport;
 use App\Models\RawRow;
 use App\Models\User;
@@ -107,38 +108,50 @@ class DeskCheckTest extends TestCase
                 $this->getJson("/api/v1/exports/$id/download")->assertOk();
                 $path = Storage::disk('local')->path($export->storage_path);
                 if ($format === 'csv') {
+                    // Punto y coma y coma decimal, como «Descargar todas las preguntas».
                     $handle = fopen($path, 'rb');
-                    $headers = fgetcsv($handle, escape: '');
+                    $headers = fgetcsv($handle, separator: ';', escape: '');
                     $headers[0] = ltrim($headers[0], "\xEF\xBB\xBF");
                     $rows = [];
-                    while (($row = fgetcsv($handle, escape: '')) !== false) {
-                        $rows[] = $row;
+                    while (($row = fgetcsv($handle, separator: ';', escape: '')) !== false) {
+                        $rows[] = array_map(fn ($c) => preg_match('/^-?\d+,\d+$/', $c) ? str_replace(',', '.', $c) : $c, $row);
                     }
                     fclose($handle);
                 } else {
                     $book = IOFactory::load($path);
-                    $rows = $book->getActiveSheet()->toArray();
+                    $this->assertSame(['Resultado', 'Información'], $book->getSheetNames());
+                    $rows = $book->getSheetByName('Resultado')->toArray(null, true, false);
                     $headers = array_shift($rows);
+                    $info = array_column(array_slice($book->getSheetByName('Información')->toArray(), 1), 1, 0);
+                    $this->assertSame($dataset, $info['Identificador del estudio']);
+                    $this->assertSame(1, (int) $info['Versión de los datos']);
+                    $this->assertSame($filters ? $filters : null, $filters ? json_decode($info['Filtros aplicados'], true) : null);
+                    $this->assertSame('normalization-v1', $info['Versión de las reglas']);
                     $book->disconnectWorksheets();
                 }
+                $this->assertNotContains('dataset_id', $headers);
+                $catalog = app(Catalog::class);
+                $codes = fn ($id) => array_column($catalog->field('titulados', $id)['options'] ?? [], 'code', 'label');
                 $expected = $this->reference['scenarios'][$scenario];
                 $this->assertCount($kind === 'crosstab' ? 4 : ($kind === 'distribution' ? 2 : 1), $rows);
                 foreach ($rows as $values) {
                     $row = array_combine($headers, $values);
-                    $this->assertSame($dataset, $row['dataset_id']);
-                    $this->assertSame(1, (int) $row['data_version']);
-                    $this->assertSame($filters, json_decode($row['filters'], true));
-                    $this->assertSame('normalization-v1', $row['rules_version']);
+                    $this->assertSame('Titulados', $row['Encuesta']);
                     $base = $kind === 'crosstab' ? $expected['crosstab'] : $expected['fields'][$field];
-                    $this->assertSame($base['denominator'], (int) $row['denominator']);
                     if ($kind === 'numeric-summary') {
-                        foreach (['count', 'mean', 'min', 'max', 'sample_standard_deviation'] as $key) {
-                            $this->assertNumber($base[$key], $row[$key] === '' ? null : $row[$key]);
+                        foreach (['Respuestas válidas' => 'count', 'Promedio' => 'mean', 'Mínimo' => 'min', 'Máximo' => 'max', 'Desviación estándar' => 'sample_standard_deviation'] as $column => $key) {
+                            $this->assertNumber($base[$key], $row[$column] === '' || $row[$column] === null ? null : $row[$column]);
                         }
+                    } elseif ($kind === 'crosstab') {
+                        $this->assertSame($base['denominator'], (int) $row['Personas con ambas respuestas']);
+                        $cell = $base['cells'][$codes($field)[$row['Respuesta en filas']].'/'.$codes('T08')[$row['Respuesta en columnas']]];
+                        $this->assertSame($cell['count'], (int) $row['Personas']);
+                        $this->assertNumber($cell['percentage'], $row['Porcentaje']);
                     } else {
-                        $cell = $kind === 'crosstab' ? $base['cells'][$row['row_code'].'/'.$row['column_code']] : $base['items'][$row['code']];
-                        $this->assertSame($cell['count'], (int) $row['count']);
-                        $this->assertNumber($cell['percentage'], $row['percentage']);
+                        $this->assertSame($base['denominator'], (int) $row['Respuestas válidas']);
+                        $cell = $base['items'][$codes($field)[$row['Respuesta']]];
+                        $this->assertSame($cell['count'], (int) $row['Personas']);
+                        $this->assertNumber($cell['percentage'], $row['Porcentaje']);
                     }
                 }
             }
