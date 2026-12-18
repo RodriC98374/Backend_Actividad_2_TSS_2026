@@ -9,7 +9,7 @@ class Normalizer
     public const VERSION = 'normalization-v1';
 
     // Límites de valores posibles; fuera de ellos la respuesta es inválida (por ejemplo, 80 años de vida profesional).
-    public const RANGES = ['T12' => [0, 50]];
+    public const RANGES = ['T12' => [0, 50], 'T13' => [0, 600]];
 
     // Pregunta => pregunta de Sí/No que debe ser "Sí" para que corresponda responderla.
     // T11 (opinión sobre el posgrado de la FCyT) la responden todos: no depende de T08.
@@ -25,6 +25,49 @@ class Normalizer
     public const WORK_SKIPS = ['T15' => ['emprendimiento_tiempo_completo'], 'T16' => ['emprendimiento_tiempo_completo'], 'T17' => ['emprendimiento_tiempo_completo'], 'T18' => ['emprendimiento_tiempo_completo'], 'T19' => ['emprendimiento_tiempo_completo'], 'T20' => ['organizacion', 'emprendimiento_tiempo_completo'],
         'T35' => ['organizacion'], 'T36' => ['organizacion'], 'T37' => ['organizacion'], 'T38' => ['organizacion'], 'T39' => ['organizacion'], 'T40' => ['organizacion'], 'T41' => ['organizacion'], 'T42' => ['organizacion'], 'T43' => ['organizacion'], 'T44' => ['organizacion'], 'T45' => ['organizacion'], 'T46' => ['organizacion'], 'T47' => ['organizacion'],
         'T48' => ['sin_trabajo'], 'T49' => ['sin_trabajo']];
+
+    // Tiempo sin empleo (T13): se guarda en meses. Las respuestas que dicen la unidad («6 meses», «1 año») se
+    // convierten; un número suelto solo si al importar se eligió para todo el archivo si son meses o años.
+    // El cero no necesita unidad. Sin esa elección el número queda «indeterminada» y no cuenta.
+    public const MONTHS_FIELDS = ['T13'];
+
+    public const MONTH_BINS = [
+        ['code' => 'sin_periodo', 'label' => 'No estuvo sin empleo', 'max' => 0],
+        ['code' => '1_3_meses', 'label' => '1 a 3 meses', 'max' => 3],
+        ['code' => '4_6_meses', 'label' => '4 a 6 meses', 'max' => 6],
+        ['code' => '7_12_meses', 'label' => '7 a 12 meses', 'max' => 12],
+        ['code' => '13_24_meses', 'label' => 'Más de 1 hasta 2 años', 'max' => 24],
+        ['code' => 'mas_de_24_meses', 'label' => 'Más de 2 años', 'max' => null],
+    ];
+
+    /** Unidad elegida al importar para los números sin unidad: ['T13' => 'meses'|'anios']. */
+    public array $bareUnits = [];
+
+    public static function monthBin(float $months): string
+    {
+        foreach (self::MONTH_BINS as $bin) {
+            if ($bin['max'] === null || $months <= $bin['max']) {
+                return $bin['code'];
+            }
+        }
+
+        return 'mas_de_24_meses';
+    }
+
+    /** Meses de un texto con unidad («6 meses», «1 año», «dos años»); null si no dice la unidad. */
+    public static function monthsFromText(string $text): ?float
+    {
+        $t = Catalog::compare($text);
+        if (! preg_match('/^(\d+(?:[.,]\d+)?|[a-z]+)\s*(meses|mes|anos|ano|anios|anio)\.?$/', $t, $m)) {
+            return null;
+        }
+        $n = is_numeric(str_replace(',', '.', $m[1])) ? (float) str_replace(',', '.', $m[1]) : (self::NUMBER_WORDS[$m[1]] ?? null);
+        if ($n === null) {
+            return null;
+        }
+
+        return str_starts_with($m[2], 'mes') ? $n : $n * 12;
+    }
 
     // Preguntas obligatorias según la situación laboral (T14).
     public const WORK_REQUIRED = ['T21' => ['organizacion']];
@@ -61,6 +104,25 @@ class Normalizer
                 }
                 break;
             case 'number':
+                if (in_array($f['id'], self::MONTHS_FIELDS, true)) {
+                    $text = is_scalar($v) && ! is_bool($v) ? trim((string) $v) : '';
+                    $months = $text === '' ? null : self::monthsFromText($text);
+                    if ($months === null && preg_match('/^\d+(?:[.,]\d+)?$/D', $text)) {
+                        $n = (float) str_replace(',', '.', $text);
+                        $unit = $this->bareUnits[$f['id']] ?? null;
+                        $months = $n == 0 ? 0.0 : ($unit === 'meses' ? $n : ($unit === 'anios' ? $n * 12 : null));
+                        if ($months === null) {
+                            $answer['state'] = 'indeterminada';
+                            $answer['provenance']['rule_codes'][] = 'unit_unknown';
+
+                            return $answer;
+                        }
+                    }
+                    if ($months !== null) {
+                        $v = (string) $months;
+                        $answer['provenance']['rule_codes'][] = 'unit_months';
+                    }
+                }
                 if (in_array($f['id'], self::YEARS_AS_TEXT, true) && is_string($v) && ($years = $this->yearsFromText($v)) !== null) {
                     $v = $years;
                     $answer['provenance']['rule_codes'][] = 'years_text_to_number';

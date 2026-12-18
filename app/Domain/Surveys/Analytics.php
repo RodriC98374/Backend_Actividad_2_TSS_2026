@@ -177,6 +177,10 @@ class Analytics
                     $answers = $batch->get($response->id, collect())->keyBy('field_id');
                     $a = $answers->get($field['id']);
                     $state = $a?->state ?? 'no_disponible';
+                    // T13 solo cuenta si se convirtió a meses con la regla de unidad; lo importado antes no se mezcla.
+                    if ($state === 'respondida' && in_array($field['id'], Normalizer::MONTHS_FIELDS, true) && ! in_array('unit_months', $a->provenance['rule_codes'] ?? [], true)) {
+                        $state = 'indeterminada';
+                    }
                     $states[$state]++;
                     if ($state !== 'respondida') {
                         continue;
@@ -200,6 +204,11 @@ class Analytics
                         $matrix[$x][$y] = ($matrix[$x][$y] ?? 0) + 1;
                     } else {
                         $n++;
+                        if ($field['type'] === 'number') {
+                            $value = Normalizer::monthBin((float) $value);
+                        } elseif (TextCategories::has($field['id'])) {
+                            $value = TextCategories::classify($field['id'], (string) $value);
+                        }
                         foreach (is_array($value) ? $value : [$value] as $code) {
                             if (is_bool($code)) {
                                 $code = $code ? 'si' : 'no';
@@ -227,7 +236,7 @@ class Analytics
                     $c = $counts[$option['code']] ?? 0;
                     $items[] = $option + ['count' => $c, 'percentage' => $n ? round(100 * $c / $n, 2) : null];
                 }
-                $result += ['items' => $items, 'percentage_basis' => 'valid_respondents', 'multiple_selection' => $field['type'] === 'multiselect'];
+                $result += ['items' => $items, 'percentage_basis' => 'valid_respondents', 'multiple_selection' => $field['type'] === 'multiselect' || TextCategories::has($field['id'])];
             }
 
             return $result;

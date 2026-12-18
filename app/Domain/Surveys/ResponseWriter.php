@@ -11,6 +11,28 @@ class ResponseWriter
 {
     public const CONTACT_FIELDS = ['T32' => 'email', 'T33' => 'phone', 'T34' => 'linkedin', 'E00' => 'email'];
 
+    /** T31: «¿Le interesaría formar parte de la red de contactos?». Un «No» se respeta: sus contactos no se muestran. */
+    public const NETWORK_CONSENT = 'T31';
+
+    public static function declinedNetwork(string $responseId): bool
+    {
+        $answer = ResponseAnswer::where('response_id', $responseId)->where('field_id', self::NETWORK_CONSENT)->first();
+
+        return $answer?->state === 'respondida' && $answer->value === false;
+    }
+
+    /** Lo mismo para una fila preparada (antes de incorporarla). */
+    public static function declinedNetworkInFields(array $fields): bool
+    {
+        foreach ($fields as $field) {
+            if (($field['field_id'] ?? null) === self::NETWORK_CONSENT) {
+                return ($field['state'] ?? null) === 'respondida' && ($field['value'] ?? null) === false;
+            }
+        }
+
+        return false;
+    }
+
     /** Caller owns the publication transaction and dataset lock. */
     public function create(array $attributes, array $answers): SurveyResponse
     {

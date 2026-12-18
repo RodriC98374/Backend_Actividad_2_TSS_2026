@@ -317,13 +317,48 @@ class SurveyPlatformTest extends TestCase
         $this->assertStringNotContainsString('persona@example.test', $json);
     }
 
+    public function test_contacts_of_who_declined_the_network_are_withheld(): void
+    {
+        $dataset = $this->dataset();
+        [$id] = $this->upload($dataset, "Acepta,Correo\nNo,rechaza@example.test\nSí,acepta@example.test\n", ['T31', 'T32']);
+        $run = $this->postJson("/api/v1/imports/$id/validate", ['expected_configuration_revision' => 2])->assertOk()->json('data.id');
+        $json = $this->getJson("/api/v1/imports/$id/validations/$run/rows")->assertOk()->getContent();
+        $this->assertStringNotContainsString('rechaza@example.test', $json);
+        $this->assertStringContainsString('acepta@example.test', $json);
+        $this->withHeader('Idempotency-Key', (string) Str::uuid())->postJson("/api/v1/imports/$id/commit", ['configuration_revision' => 2, 'validation_run_id' => $run, 'policy' => ['mode' => 'append']])->assertOk();
+        $responses = $this->getJson("/api/v1/datasets/$dataset/responses?survey_type=titulados")->assertOk()->json('data');
+        $contacts = array_map(fn ($r) => $this->getJson("/api/v1/responses/{$r['id']}/contacts")->assertOk()->json('data'), $responses);
+        $this->assertContains(['withheld' => 'declined_network'], $contacts);
+        $this->assertContains('acepta@example.test', array_column($contacts, 'email'));
+        $this->assertStringNotContainsString('rechaza@example.test', json_encode($contacts));
+    }
+
+    public function test_only_studies_without_responses_can_be_deleted(): void
+    {
+        $empty = $this->dataset();
+        [$id] = $this->upload($empty);
+        $this->postJson("/api/v1/imports/$id/validate", ['expected_configuration_revision' => 2])->assertOk();
+        $name = $this->getJson("/api/v1/datasets/$empty")->json('data.name');
+        $this->deleteJson("/api/v1/datasets/$empty", ['confirm_name' => 'otro nombre'])->assertUnprocessable();
+        $this->deleteJson("/api/v1/datasets/$empty", ['confirm_name' => $name])->assertNoContent();
+        $this->getJson("/api/v1/datasets/$empty")->assertNotFound();
+        $this->assertDatabaseMissing('imports', ['id' => $id]);
+
+        $full = $this->dataset();
+        [$other] = $this->upload($full);
+        $run = $this->postJson("/api/v1/imports/$other/validate", ['expected_configuration_revision' => 2])->assertOk()->json('data.id');
+        $this->withHeader('Idempotency-Key', (string) Str::uuid())->postJson("/api/v1/imports/$other/commit", ['configuration_revision' => 2, 'validation_run_id' => $run, 'policy' => ['mode' => 'append']])->assertOk();
+        $fullName = $this->getJson("/api/v1/datasets/$full")->json('data.name');
+        $this->deleteJson("/api/v1/datasets/$full", ['confirm_name' => $fullName])->assertConflict()->assertJsonPath('code', 'dataset_has_responses');
+    }
+
     public function test_unknown_operator_and_field_are_rejected(): void
     {
         $dataset = $this->dataset();
         $filter = json_encode([['field_id' => 'T08', 'operator' => 'raw_sql', 'value' => '1=1']]);
         $query = http_build_query(['survey_type' => 'titulados', 'field_id' => 'T08', 'filters' => $filter]);
         $this->getJson("/api/v1/datasets/$dataset/analytics/distribution?$query")->assertUnprocessable();
-        $this->getJson("/api/v1/datasets/$dataset/analytics/numeric-summary?survey_type=titulados&field_id=T13")->assertUnprocessable();
+        $this->getJson("/api/v1/datasets/$dataset/analytics/numeric-summary?survey_type=titulados&field_id=T35")->assertUnprocessable();
     }
 
     public function test_multiselect_denominator_filters_and_profiles(): void

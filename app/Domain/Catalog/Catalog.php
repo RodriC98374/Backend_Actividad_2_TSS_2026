@@ -63,6 +63,19 @@ class Catalog
             default => [],
         };
 
+        // Respuestas escritas con categorías (config/text-categories.php): se grafican como selección múltiple.
+        if (\App\Domain\Surveys\TextCategories::has($f['id'])) {
+            $f['analytics'] = ['distribution'];
+            $f['classified_text'] = true;
+            $f['options'] = \App\Domain\Surveys\TextCategories::options($f['id']);
+        }
+        // T13 se guarda en meses (ver Normalizer::MONTHS_FIELDS): se grafica por tramos y admite promedio.
+        if (in_array($f['id'], \App\Domain\Surveys\Normalizer::MONTHS_FIELDS, true)) {
+            $f['analytics'] = ['distribution', 'numeric_summary'];
+            $f['unit'] = 'meses';
+            $f['options'] = array_map(fn ($b) => ['code' => $b['code'], 'label' => $b['label']], \App\Domain\Surveys\Normalizer::MONTH_BINS);
+        }
+
         return $f;
     }
 

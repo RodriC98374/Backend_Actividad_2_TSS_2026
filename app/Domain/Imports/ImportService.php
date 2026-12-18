@@ -234,7 +234,7 @@ class ImportService
                 }
                 $header = RawRow::where('import_sheet_id', $sheet->id)->where('row_number', $data['header_row'])->firstOrFail();
                 $headers = array_map(fn ($c) => ['column_index' => $c['column_index'], 'header' => $c['value'] === null ? null : (string) $c['value']], $header->original_cells);
-                $sheet->update(['selected' => true, 'survey_type' => $data['survey_type'], 'header_row' => $data['header_row'], 'data_region' => $region, 'mapping' => $data['columns'], 'multiselect_rules' => $data['multiselect_rules'], 'headers' => $headers, 'import_profile_id' => $data['import_profile_id'] ?? null]);
+                $sheet->update(['selected' => true, 'survey_type' => $data['survey_type'], 'header_row' => $data['header_row'], 'data_region' => $region, 'mapping' => $data['columns'], 'multiselect_rules' => $data['multiselect_rules'], 'unit_rules' => array_filter($data['unit_rules'] ?? []), 'headers' => $headers, 'import_profile_id' => $data['import_profile_id'] ?? null]);
                 $missing = array_values(array_diff(array_column($this->catalog->fields($data['survey_type'], $locked->dictionary_version), 'id'), array_keys($fields)));
             } else {
                 $sheet->update(['selected' => false]);
@@ -274,6 +274,7 @@ class ImportService
                 $fields = $this->catalog->fields($sheet->survey_type, $locked->dictionary_version);
                 $mapping = collect($sheet->mapping)->where('role', 'field')->groupBy('field_id');
                 $rules = collect($sheet->multiselect_rules)->keyBy('field_id');
+                $this->normalizer->bareUnits = $sheet->unit_rules ?? [];
                 foreach ($rows as $raw) {
                     $counts['read_rows']++;
                     $cells = collect($raw->original_cells)->keyBy('column_index');
@@ -345,6 +346,9 @@ class ImportService
                                 $issues[] = [$field['id'], 'formula_without_cached_value', 'Fórmula sin resultado almacenado; no se ejecutó.'];
                             }
                         }
+                        if ($answer['state'] === 'indeterminada' && in_array('unit_unknown', $answer['provenance']['rule_codes'] ?? [], true)) {
+                            $issues[] = [$field['id'], 'unknown_unit', 'Número sin unidad: elige al importar si los números sueltos son meses o años.'];
+                        }
                         if ($answer['state'] === 'invalida') {
                             $unrecognized = [];
                             if (in_array($field['type'], self::MAPPABLE, true)) {
@@ -361,9 +365,6 @@ class ImportService
                         if ($answer['state'] === 'respondida') {
                             if ($field['type'] !== 'contact') {
                                 $useful = true;
-                            }
-                            if ($field['id'] === 'T13') {
-                                $issues[] = [$field['id'], 'unknown_unit', 'Unidad de desempleo no confirmada; no habilita comparaciones numéricas.'];
                             }
                             if (in_array($field['id'], ['T27', 'T29']) && count($answer['value']) !== 5) {
                                 $issues[] = [$field['id'], 'selection_count', 'La instrucción de la pregunta solicita cinco selecciones.'];

@@ -39,6 +39,7 @@ Route::prefix('v1')->group(function () {
         Route::get('datasets', [DatasetController::class, 'index']);
         Route::post('datasets', [DatasetController::class, 'store']);
         Route::get('datasets/{dataset}', [DatasetController::class, 'show']);
+        Route::delete('datasets/{dataset}', [DatasetController::class, 'destroy']);
         Route::get('datasets/{dataset}/summary', [DatasetController::class, 'summary']);
         Route::get('datasets/{dataset}/indicator-reviews', [IndicatorReviewController::class, 'index']);
         Route::put('datasets/{dataset}/indicator-reviews/{code}', [IndicatorReviewController::class, 'update']);
@@ -71,6 +72,7 @@ Route::prefix('v1')->group(function () {
         Route::get('responses/{response}/contacts', [ResponseController::class, 'contacts']);
         Route::get('responses/{response}/history', [ResponseController::class, 'history']);
         Route::get('datasets/{dataset}/analytics/overview', [AnalyticsController::class, 'overview']);
+        Route::get('datasets/{dataset}/text-answers', [AnalyticsController::class, 'textAnswers']);
         Route::get('datasets/{dataset}/analytics/{kind}', [AnalyticsController::class, 'show'])->whereIn('kind', ['distribution', 'numeric-summary', 'crosstab']);
         Route::post('datasets/{dataset}/exports', [ExportController::class, 'store']);
         Route::get('exports/{export}', [ExportController::class, 'show']);

@@ -35,6 +35,10 @@ class ResponseController extends Controller
     public function contacts(Request $r, SurveyResponse $response)
     {
         Api::contacts($r);
+        // Quien respondió que no quiere formar parte de la red: no se muestran sus contactos (el original se conserva).
+        if (ResponseWriter::declinedNetwork($response->id)) {
+            return Api::data(['withheld' => 'declined_network']);
+        }
 
         return Api::data(ContactDetail::where('response_id', $response->id)->first());
     }
