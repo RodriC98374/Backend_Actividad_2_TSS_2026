@@ -156,13 +156,20 @@ class SurveyPlatformTest extends TestCase
         $this->validateAndCommit($first);
 
         [$second] = $this->upload($dataset, "A,B,C,D,E,F,G,H\n".$rows."No,,No,1,Base de datos,Ninguna,2020,2022\n", $fields);
-        $this->postJson("/api/v1/imports/$second/validate", ['expected_configuration_revision' => 2])->assertOk();
+        $run = $this->postJson("/api/v1/imports/$second/validate", ['expected_configuration_revision' => 2])->assertOk()->json('data.id');
         $options = $this->getJson("/api/v1/imports/$second/commit-options")->assertOk()->json('data');
 
         $this->assertSame(['titulados'], $options['survey_types']);
         $this->assertSame([$first], array_column($options['replaceable'], 'id'));
         $this->assertSame(2, $options['overlap']['rows']);
         $this->assertSame([['id' => $first, 'original_name' => 'encuestas.csv', 'rows' => 2]], $options['overlap']['imports']);
+
+        // Al reemplazar, la carga anterior queda marcada con la que la reemplazó.
+        $this->assertNull($this->getJson("/api/v1/imports/$first")->json('data.replaced_by_import_id'));
+        $this->withHeader('Idempotency-Key', (string) Str::uuid())
+            ->postJson("/api/v1/imports/$second/commit", ['configuration_revision' => 2, 'validation_run_id' => $run, 'policy' => ['mode' => 'replace', 'replace_import_id' => $first]])->assertOk();
+        $this->getJson("/api/v1/imports/$first")->assertOk()->assertJsonPath('data.replaced_by_import_id', $second);
+        $this->getJson("/api/v1/imports?dataset_id=$dataset")->assertOk()->assertJsonPath('data.1.replaced_by_import_id', $second)->assertJsonPath('data.0.replaced_by_import_id', null);
     }
 
     public function test_import_list_filters_before_pagination(): void

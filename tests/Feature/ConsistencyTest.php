@@ -81,4 +81,15 @@ class ConsistencyTest extends TestCase
         // Perfil «sin posgrado»: T08 = No; nivel, área y financiamiento futuros (X05-X07) quedan vacíos.
         $this->postJson('/api/v1/capture/submissions', ['consent' => true, 'answers' => ['X01' => 2019, 'T03' => false, 'T08' => false, 'T14' => 'sin_trabajo']])->assertCreated();
     }
+
+    public function test_capture_rejects_first_job_with_several_jobs_since_graduation(): void
+    {
+        $dataset = $this->postJson('/api/v1/datasets', ['name' => 'Primer empleo'])->assertCreated()->json('data.id');
+        $inv = $this->postJson("/api/v1/datasets/$dataset/invitations", [])->assertCreated()->json('data');
+        $this->withHeader('Authorization', 'Bearer '.$inv['token']);
+        $answers = ['X01' => 2019, 'T14' => 'organizacion', 'T21' => 'menos_de_1_mes', 'T20' => true, 'T22' => '2'];
+        $errors = $this->postJson('/api/v1/capture/submissions', ['consent' => true, 'answers' => $answers])->assertUnprocessable()->json('errors');
+        $this->assertStringStartsWith('Contradice T20', $errors['answers.T22'][0]);
+        $this->postJson('/api/v1/capture/submissions', ['consent' => true, 'answers' => ['T22' => '1'] + $answers])->assertCreated();
+    }
 }

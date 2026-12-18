@@ -10868,6 +10868,17 @@
           },
           "updated_at": {
             "type": "string"
+          },
+          "replaced_by_import_id": {
+            "description": "Carga que reemplazó a esta; sus respuestas ya no cuentan en las estadísticas.",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

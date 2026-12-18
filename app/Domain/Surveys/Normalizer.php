@@ -339,6 +339,10 @@ class Normalizer
                 $issues[] = [$id, 'required_missing', 'Sin respuesta, aunque es obligatoria para quien trabaja en una organización (T14).'];
             }
         }
+        // Si el trabajo actual es su primer empleo (T20), desde la titulación tuvo un solo empleo (T22).
+        if (($answers['T20']['value'] ?? null) === true && in_array($answers['T22']['value'] ?? null, ['2', '3', 'mas_de_3'], true)) {
+            $issues[] = ['T22', 'contradiction', 'Contradice T20: dice que su trabajo actual es su primer empleo, pero indica más de un empleo desde que se tituló.'];
+        }
 
         return $issues;
     }
